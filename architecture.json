@@ -1,0 +1,813 @@
+{
+  "version": 1,
+  "name": "AI Skill Hub",
+  "description": "React／TypeScript、Tauri 2、Rust 與 SQLite 的本機優先 Skill 管理工具。分區標示 P0～P4，Checkfile 依實際檔案推導進度。",
+  "modules": [
+    {
+      "id": "project",
+      "name": "P0 · 專案與建置",
+      "group": "P0 · 專案與建置",
+      "description": "管理前端依賴、型別檢查及 Vite 開發環境。",
+      "files": [
+        "package.json",
+        "pnpm-lock.yaml",
+        "tsconfig.json",
+        "vite.config.ts"
+      ],
+      "fileNotes": {
+        "package.json": "定義前端依賴和開發、型別檢查、建置指令。",
+        "pnpm-lock.yaml": "鎖定前端直接與間接依賴版本。",
+        "tsconfig.json": "設定 TypeScript 嚴格檢查和 JSX 編譯。",
+        "vite.config.ts": "設定 React 編譯、桌面開發連接埠與單檔離線發行模式。"
+      },
+      "dependsOn": [],
+      "statusMode": "auto"
+    },
+    {
+      "id": "shell",
+      "name": "P0 · 前端啟動骨架",
+      "group": "P0 · 前端啟動骨架",
+      "description": "啟動 React 應用程式，提供後續管理頁面的入口。",
+      "files": [
+        "index.html",
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/styles.css"
+      ],
+      "fileNotes": {
+        "index.html": "提供 React 掛載點和網頁中繼資料。",
+        "src/main.tsx": "掛載 React 根元件。",
+        "src/App.tsx": "呈現 AI Skill Hub 工作區並掛載 Skill 儀表板。",
+        "src/styles.css": "定義工作區版面、狀態色彩及自適應樣式。"
+      },
+      "dependsOn": [
+        "project",
+        "dashboard"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "desktop",
+      "name": "P0 · Tauri 桌面骨架",
+      "group": "P0 · Tauri 桌面骨架",
+      "description": "以 Rust 啟動 Tauri 視窗並載入 Vite 前端。",
+      "files": [
+        "src-tauri/Cargo.toml",
+        "src-tauri/Cargo.lock",
+        "src-tauri/build.rs",
+        "src-tauri/tauri.conf.json",
+        "src-tauri/src/main.rs",
+        "src-tauri/icons/icon.ico",
+        "src-tauri/icons/icon.png"
+      ],
+      "fileNotes": {
+        "src-tauri/Cargo.toml": "宣告桌面程式與 Tauri 的 Rust 依賴。",
+        "src-tauri/build.rs": "在 Cargo 建置時執行 Tauri 建置腳本。",
+        "src-tauri/tauri.conf.json": "配置前端載入路徑、預設視窗及內容安全政策。",
+        "src-tauri/src/main.rs": "啟動 Tauri 桌面視窗。",
+        "src-tauri/icons/icon.ico": "提供 Windows 桌面程式建置所需的視窗圖示。",
+        "src-tauri/icons/icon.png": "提供其他桌面目標的應用程式圖示。",
+        "src-tauri/Cargo.lock": "鎖定桌面應用程式的 Rust 直接與間接依賴版本。"
+      },
+      "dependsOn": [
+        "shell"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "model",
+      "name": "P0 · Skill 資料模型",
+      "group": "P0 · Skill 資料模型",
+      "description": "提供核心、平台和儲存共用的 Skill 資料結構。",
+      "files": [
+        "src-tauri/src/domain/skill.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/domain/skill.rs": "定義 Skill 中繼資料、來源和部署狀態。"
+      },
+      "dependsOn": [],
+      "statusMode": "auto"
+    },
+    {
+      "id": "platform",
+      "name": "P0 · 平台介接與偵測",
+      "group": "P0 · 平台介接與偵測",
+      "description": "以統一介面偵測 Codex、Claude Code 和 Gemini CLI，回傳各平台支援的 Skill 目錄。",
+      "files": [
+        "src-tauri/src/platform/mod.rs",
+        "src-tauri/src/platform/detection.rs",
+        "src-tauri/src/platform/codex.rs",
+        "src-tauri/src/platform/claude_code.rs",
+        "src-tauri/src/platform/gemini_cli.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/platform/mod.rs": "定義平台介接介面及註冊方式。",
+        "src-tauri/src/platform/detection.rs": "檢測已安裝的 AI 工具並回傳平台清單。",
+        "src-tauri/src/platform/codex.rs": "處理 Codex 的偵測與 Skill 目錄差異。",
+        "src-tauri/src/platform/claude_code.rs": "處理 Claude Code 的偵測與 Skill 目錄差異。",
+        "src-tauri/src/platform/gemini_cli.rs": "處理 Gemini CLI 的偵測與 Skill 目錄差異。"
+      },
+      "dependsOn": [],
+      "statusMode": "auto"
+    },
+    {
+      "id": "discovery",
+      "name": "P0 · Skill 探索與解析",
+      "group": "P0 · Skill 探索與解析",
+      "description": "依平台介接提供的路徑掃描 Skill，並解析 SKILL.md。",
+      "files": [
+        "src-tauri/src/core/discovery.rs",
+        "src-tauri/src/core/parser.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/core/discovery.rs": "列舉支援平台的本機 Skill 目錄。",
+        "src-tauri/src/core/parser.rs": "解析 SKILL.md 內的名稱、描述和中繼資料。"
+      },
+      "dependsOn": [
+        "platform",
+        "model"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "storage",
+      "name": "P0 · SQLite 與本機儲存",
+      "group": "P0 · SQLite 與本機儲存",
+      "description": "維護本機索引、設定和檔案資料的一致性。",
+      "files": [
+        "src-tauri/src/storage/sqlite.rs",
+        "src-tauri/migrations/0001_initial.sql",
+        "src-tauri/src/storage/files.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
+        "src-tauri/migrations/0001_initial.sql": "定義 SQLite 的初始資料表。",
+        "src-tauri/src/storage/files.rs": "提供工作區內 Skill 檔案的安全讀寫介面。"
+      },
+      "dependsOn": [
+        "model"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "backup",
+      "name": "P0 · 備份與還原",
+      "group": "P0 · 備份與還原",
+      "description": "在 Skill 變更前保留可還原的本機備份。",
+      "files": [
+        "src-tauri/src/storage/backup.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/storage/backup.rs": "建立 Skill 備份並將指定備份還原至原位置。"
+      },
+      "dependsOn": [
+        "storage"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "github",
+      "name": "P0 · GitHub 來源",
+      "group": "P0 · GitHub 來源",
+      "description": "提供 GitHub 匯入與後續版本檢查共用的外部服務介面。",
+      "files": [
+        "src-tauri/src/integrations/github.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/integrations/github.rs": "讀取授權存取的 GitHub Skill 檔案與版本資料。"
+      },
+      "dependsOn": [],
+      "statusMode": "auto"
+    },
+    {
+      "id": "deployment",
+      "name": "P0 · 匯入、安裝與啟停",
+      "group": "P0 · 匯入、安裝與啟停",
+      "description": "從本機或 GitHub 匯入 Skill，並對目標平台執行安裝、啟用、停用及解除安裝。",
+      "files": [
+        "src-tauri/src/core/import.rs",
+        "src-tauri/src/core/installation.rs",
+        "src-tauri/src/core/lifecycle.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/core/import.rs": "匯入本機或 GitHub 來源並檢查輸入路徑。",
+        "src-tauri/src/core/installation.rs": "將已匯入的 Skill 安裝至指定平台。",
+        "src-tauri/src/core/lifecycle.rs": "管理啟用、停用及解除安裝，並保留備份。"
+      },
+      "dependsOn": [
+        "discovery",
+        "platform",
+        "storage",
+        "backup",
+        "github"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "dashboard-ipc",
+      "name": "P0 · Skill 管理 IPC",
+      "group": "P0 · Skill 管理 IPC",
+      "description": "以型別明確的 Tauri 指令暴露平台、Skill 清單及管理操作。",
+      "files": [
+        "src-tauri/src/commands/skills.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/commands/skills.rs": "定義平台偵測、列表、匯入及部署所需的 Tauri 指令。"
+      },
+      "dependsOn": [
+        "discovery",
+        "deployment",
+        "backup"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "browser-scan",
+      "name": "P0 · 瀏覽器唯讀掃描",
+      "group": "P0 · 瀏覽器唯讀掃描",
+      "description": "在瀏覽器內唯讀掃描使用者明確選取的資料夾或單一 SKILL.md，預設維持空白。",
+      "files": [
+        "src/features/skills/browserScan.ts",
+        "src/features/skills/examples.ts",
+        "tests/browser-scan.test.mjs"
+      ],
+      "fileNotes": {
+        "src/features/skills/browserScan.ts": "從使用者選取的資料夾定位 SKILL.md、解析 YAML，並產生唯讀索引。",
+        "src/features/skills/examples.ts": "提供可透過同一解析器載入的內建 Skill 範例。",
+        "tests/browser-scan.test.mjs": "驗證中繼資料解析、異常文件及本機檔案掃描行為。"
+      },
+      "dependsOn": [
+        "project"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "installed-scan",
+      "name": "P0 · 經同意偵測本機 Skill",
+      "group": "P0 · 經同意偵測本機 Skill",
+      "description": "列明掃描範圍並等待單次同意，唯讀檢查常見平台的使用者 Skill 目錄。",
+      "files": [
+        "local/installedSkills.mjs",
+        "src/features/skills/scanConsent.ts",
+        "tests/installed-skills.test.mjs"
+      ],
+      "fileNotes": {
+        "local/installedSkills.mjs": "掃描固定的使用者 Skill 位置，只讀取指定範圍的 SKILL.md。",
+        "src/features/skills/scanConsent.ts": "定義常用掃描目錄與單次同意後的本機請求。",
+        "tests/installed-skills.test.mjs": "驗證常用位置、Codex 設定路徑及範圍外項目的忽略行為。"
+      },
+      "dependsOn": [
+        "browser-scan"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "local-preview",
+      "name": "P0 · 本機靜態預覽",
+      "group": "P0 · 本機靜態預覽",
+      "description": "以 loopback 提供測試頁面，支援使用者單次同意後的常用路徑唯讀掃描。",
+      "files": [
+        "local/server.mjs",
+        "tests/local-preview.test.mjs"
+      ],
+      "fileNotes": {
+        "local/server.mjs": "提供本機單檔介面並限制掃描請求來源與方法。",
+        "tests/local-preview.test.mjs": "驗證掃描需明確請求，且跨來源請求無法觸發掃描。"
+      },
+      "dependsOn": [
+        "shell",
+        "installed-scan"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "manifest-import",
+      "name": "P0 · Skill 匯入庫",
+      "group": "P0 · Skill 匯入庫",
+      "description": "將經使用者確認的本機或 GitHub SKILL.md 保存成可重新開啟的瀏覽器預覽快照。",
+      "files": [
+        "src/features/skills/githubImport.ts",
+        "src/features/skills/skillImports.ts",
+        "tests/github-import.test.mjs"
+      ],
+      "fileNotes": {
+        "src/features/skills/githubImport.ts": "驗證 GitHub 公開 Skill 連結並下載大小有限的 SKILL.md。",
+        "src/features/skills/skillImports.ts": "以瀏覽器 IndexedDB 保存經使用者確認的唯讀 Skill 快照及來源。",
+        "tests/github-import.test.mjs": "驗證 GitHub 連結正規化、來源限制與檔案大小上限。"
+      },
+      "dependsOn": [
+        "browser-scan"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "dashboard",
+      "name": "P0 · Skill 儀表板",
+      "group": "P0 · Skill 儀表板",
+      "description": "維持空白首頁，提供手動選取或經單次同意後偵測常用位置的 Skill 清單。 提供本機與 GitHub Skill 的預覽及匯入操作。",
+      "files": [
+        "src/features/skills/SkillDashboard.tsx",
+        "src/features/skills/client.ts"
+      ],
+      "fileNotes": {
+        "src/features/skills/SkillDashboard.tsx": "顯示 Skill 清單及平台狀態。",
+        "src/features/skills/client.ts": "封裝前端呼叫 Skill 管理指令的型別和錯誤。"
+      },
+      "dependsOn": [
+        "dashboard-ipc",
+        "browser-scan",
+        "installed-scan",
+        "manifest-import"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "sync",
+      "name": "P1 · 同步與版本管理",
+      "group": "P1 · 同步與版本管理",
+      "description": "跨平台部署同一個 Skill、偵測 GitHub 更新並支援版本回退。",
+      "files": [
+        "src-tauri/src/core/sync.rs",
+        "src-tauri/src/core/updates.rs",
+        "src-tauri/src/core/versions.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/core/sync.rs": "協調同一 Skill 在多個平台的部署。",
+        "src-tauri/src/core/updates.rs": "比對本機與 GitHub 的版本資訊。",
+        "src-tauri/src/core/versions.rs": "保存版本歷史並提供版本回退。"
+      },
+      "dependsOn": [
+        "deployment",
+        "storage",
+        "github",
+        "backup"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "editing",
+      "name": "P1 · 檔案監控、編輯與分類",
+      "group": "P1 · 檔案監控、編輯與分類",
+      "description": "監控本機變更，提供 SKILL.md 編輯、標籤、搜尋及收藏。",
+      "files": [
+        "src-tauri/src/core/watcher.rs",
+        "src-tauri/src/core/catalog.rs",
+        "src/features/skills/SkillEditor.tsx",
+        "src/features/skills/SkillFilters.tsx"
+      ],
+      "fileNotes": {
+        "src-tauri/src/core/watcher.rs": "偵測本機 Skill 目錄變更並觸發索引更新。",
+        "src-tauri/src/core/catalog.rs": "管理 Skill 的分類、標籤、搜尋與收藏。",
+        "src/features/skills/SkillEditor.tsx": "提供 SKILL.md 編輯介面與儲存回饋。",
+        "src/features/skills/SkillFilters.tsx": "提供標籤、搜尋及收藏的篩選介面。"
+      },
+      "dependsOn": [
+        "dashboard",
+        "storage",
+        "discovery",
+        "backup"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "dependencies",
+      "name": "P1 · Skill 執行依賴",
+      "group": "P1 · Skill 執行依賴",
+      "description": "檢查 Skill 所需的 Python、Node.js 和 MCP 等依賴。",
+      "files": [
+        "src-tauri/src/core/dependencies.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/core/dependencies.rs": "檢查外部執行環境和工具是否可用。"
+      },
+      "dependsOn": [
+        "discovery"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "profiles",
+      "name": "P1 · Skill 情境設定",
+      "group": "P1 · Skill 情境設定",
+      "description": "保存 Skill 組合並依選定情境部署。",
+      "files": [
+        "src-tauri/src/core/profiles.rs",
+        "src/features/profiles/ProfileSwitcher.tsx"
+      ],
+      "fileNotes": {
+        "src-tauri/src/core/profiles.rs": "儲存 Work Profile 並協調 Skill 組合切換。",
+        "src/features/profiles/ProfileSwitcher.tsx": "提供情境設定列表與切換入口。"
+      },
+      "dependsOn": [
+        "sync",
+        "editing"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "security",
+      "name": "P2 · Skill 安全引擎",
+      "group": "P2 · Skill 安全引擎",
+      "description": "以靜態掃描、提示詞注入偵測、權限分析及供應鏈驗證產生風險與版本差異報告。",
+      "files": [
+        "src-tauri/src/security/static_scan.rs",
+        "src-tauri/src/security/prompt_injection.rs",
+        "src-tauri/src/security/permissions.rs",
+        "src-tauri/src/security/provenance.rs",
+        "src-tauri/src/security/security_diff.rs",
+        "src-tauri/src/security/risk.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/security/static_scan.rs": "以規則分析 Skill 本文和附帶程式的可疑行為。",
+        "src-tauri/src/security/prompt_injection.rs": "辨識 Skill 文字中可能越權的提示或指令。",
+        "src-tauri/src/security/permissions.rs": "推定檔案、網路及 Shell 的存取需求。",
+        "src-tauri/src/security/provenance.rs": "驗證來源、版本和雜湊完整性。",
+        "src-tauri/src/security/security_diff.rs": "比較更新前後新增或移除的安全發現。",
+        "src-tauri/src/security/risk.rs": "彙整安全發現與權限資料成風險等級。"
+      },
+      "dependsOn": [
+        "discovery",
+        "github",
+        "sync"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "compatibility",
+      "name": "P2 · 相容性與格式轉換",
+      "group": "P2 · 相容性與格式轉換",
+      "description": "評估平台間的路徑、格式及依賴差異並協助轉換。",
+      "files": [
+        "src-tauri/src/compatibility/check.rs",
+        "src-tauri/src/compatibility/convert.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/compatibility/check.rs": "檢查 Skill 在指定目標平台的相容性。",
+        "src-tauri/src/compatibility/convert.rs": "依相容性結果轉換可移植的 Skill 設定。"
+      },
+      "dependsOn": [
+        "discovery",
+        "platform",
+        "dependencies"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "reports",
+      "name": "P2 · 安全與相容性報告",
+      "group": "P2 · 安全與相容性報告",
+      "description": "呈現掃描發現、風險評分、更新差異和轉換結果。",
+      "files": [
+        "src-tauri/src/commands/reports.rs",
+        "src/features/reports/SkillReport.tsx"
+      ],
+      "fileNotes": {
+        "src-tauri/src/commands/reports.rs": "提供查詢安全報告和相容性結果的 Tauri 指令。",
+        "src/features/reports/SkillReport.tsx": "呈現風險評分和逐項診斷結果。"
+      },
+      "dependsOn": [
+        "dashboard",
+        "security",
+        "compatibility"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "providers",
+      "name": "P3 · AI CLI 與 API 介接",
+      "group": "P3 · AI CLI 與 API 介接",
+      "description": "透過明確選擇的本機 CLI 或遠端 API 提供模型呼叫。",
+      "files": [
+        "src-tauri/src/integrations/ai_cli.rs",
+        "src-tauri/src/integrations/ai_api.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/integrations/ai_cli.rs": "封裝對使用者選定的本機 AI CLI 的呼叫。",
+        "src-tauri/src/integrations/ai_api.rs": "依使用者授權呼叫遠端模型 API。"
+      },
+      "dependsOn": [],
+      "statusMode": "auto"
+    },
+    {
+      "id": "intelligence",
+      "name": "P3 · AI 分析、生成與推薦",
+      "group": "P3 · AI 分析、生成與推薦",
+      "description": "依 Skill 內容及使用者任務提供分析、生成、衝突偵測與推薦。",
+      "files": [
+        "src-tauri/src/ai/analyzer.rs",
+        "src-tauri/src/ai/generator.rs",
+        "src-tauri/src/ai/conflicts.rs",
+        "src-tauri/src/ai/recommendations.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/ai/analyzer.rs": "彙整 Skill 的用途與可能行為。",
+        "src-tauri/src/ai/generator.rs": "依描述產生待審閱的 Skill 草稿。",
+        "src-tauri/src/ai/conflicts.rs": "辨識不同 Skill 的指令及行為衝突。",
+        "src-tauri/src/ai/recommendations.rs": "依使用者任務推薦可用 Skill。"
+      },
+      "dependsOn": [
+        "providers",
+        "discovery",
+        "security",
+        "editing"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "benchmark",
+      "name": "P3 · 隔離測試與 Benchmark",
+      "group": "P3 · 隔離測試與 Benchmark",
+      "description": "在隔離環境執行受控測試，比較有無 Skill 的品質、時間與 Token 消耗。",
+      "files": [
+        "src-tauri/src/evaluation/sandbox.rs",
+        "src-tauri/src/evaluation/benchmark.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/evaluation/sandbox.rs": "對受控 Skill 測試限制檔案、網路及執行權限。",
+        "src-tauri/src/evaluation/benchmark.rs": "收集對照測試的成功率、指令遵循、時間、Token 及輸出品質。"
+      },
+      "dependsOn": [
+        "providers",
+        "security",
+        "storage"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "marketplace",
+      "name": "P4 · Skill 市集與社群評價",
+      "group": "P4 · Skill 市集與社群評價",
+      "description": "搜尋公開 Skill、匯總評價並接收安全回報。",
+      "files": [
+        "src-tauri/src/ecosystem/marketplace.rs",
+        "src-tauri/src/ecosystem/ratings.rs",
+        "src/features/marketplace/Marketplace.tsx"
+      ],
+      "fileNotes": {
+        "src-tauri/src/ecosystem/marketplace.rs": "查詢公開 Skill 目錄與發佈資料。",
+        "src-tauri/src/ecosystem/ratings.rs": "整合社群評價及安全回報。",
+        "src/features/marketplace/Marketplace.tsx": "顯示公開 Skill 搜尋、評價與安全回報介面。"
+      },
+      "dependsOn": [
+        "github",
+        "security"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "collaboration",
+      "name": "P4 · 雲端同步與團隊工作區",
+      "group": "P4 · 雲端同步與團隊工作區",
+      "description": "同步跨裝置設定並管理團隊共享的 Skill 和設定。",
+      "files": [
+        "src-tauri/src/ecosystem/cloud_sync.rs",
+        "src-tauri/src/ecosystem/team_workspace.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/ecosystem/cloud_sync.rs": "跨裝置同步已授權的 Skill 和設定並處理衝突。",
+        "src-tauri/src/ecosystem/team_workspace.rs": "管理團隊成員、共享 Skill 及工作區設定。"
+      },
+      "dependsOn": [
+        "storage",
+        "sync",
+        "profiles"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "sdk",
+      "name": "P4 · 平台外掛 SDK",
+      "group": "P4 · 平台外掛 SDK",
+      "description": "定義第三方 Adapter 的版本、能力及註冊契約。",
+      "files": [
+        "src-tauri/src/sdk/adapter.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/sdk/adapter.rs": "提供第三方平台 Adapter 可實作的介面契約。"
+      },
+      "dependsOn": [
+        "platform",
+        "compatibility"
+      ],
+      "statusMode": "auto"
+    },
+    {
+      "id": "grok",
+      "name": "P4 · Grok Adapter（規格待確認）",
+      "group": "P4 · Grok Adapter（規格待確認）",
+      "description": "預留 Grok 平台介接；須先確認版本、Skill 路徑與支援的管理操作。",
+      "files": [
+        "src-tauri/src/platform/grok.rs"
+      ],
+      "fileNotes": {
+        "src-tauri/src/platform/grok.rs": "確認支援規格後實作 Grok 的平台介接。"
+      },
+      "dependsOn": [
+        "platform"
+      ],
+      "statusMode": "manual",
+      "status": "blocked",
+      "fileStatus": {
+        "src-tauri/src/platform/grok.rs": "blocked"
+      }
+    },
+    {
+      "id": "skill-entry",
+      "name": "P0 · Codex Skill 入口",
+      "group": "P0 · Codex Skill 入口",
+      "description": "用 $skill-hub 啟動或開啟 AI Skill Hub 的本機測試版。",
+      "files": [
+        "skills/skill-hub/SKILL.md"
+      ],
+      "fileNotes": {
+        "skills/skill-hub/SKILL.md": "說明如何從 Codex 啟動或重用本機 Hub 面板。"
+      },
+      "dependsOn": [
+        "local-preview"
+      ],
+      "statusMode": "auto"
+    }
+  ],
+  "fileDependencies": [
+    {
+      "from": "vite.config.ts",
+      "to": "package.json"
+    },
+    {
+      "from": "index.html",
+      "to": "src/main.tsx"
+    },
+    {
+      "from": "src/main.tsx",
+      "to": "src/App.tsx"
+    },
+    {
+      "from": "src-tauri/tauri.conf.json",
+      "to": "index.html"
+    },
+    {
+      "from": "src-tauri/src/main.rs",
+      "to": "src-tauri/tauri.conf.json"
+    },
+    {
+      "from": "src-tauri/build.rs",
+      "to": "src-tauri/Cargo.toml"
+    },
+    {
+      "from": "src-tauri/src/main.rs",
+      "to": "src-tauri/icons/icon.ico"
+    },
+    {
+      "from": "src-tauri/src/main.rs",
+      "to": "src-tauri/icons/icon.png"
+    },
+    {
+      "from": "src-tauri/src/core/discovery.rs",
+      "to": "src-tauri/src/platform/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/core/discovery.rs",
+      "to": "src-tauri/src/core/parser.rs"
+    },
+    {
+      "from": "src-tauri/src/core/parser.rs",
+      "to": "src-tauri/src/domain/skill.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0001_initial.sql"
+    },
+    {
+      "from": "src-tauri/src/storage/backup.rs",
+      "to": "src-tauri/src/storage/files.rs"
+    },
+    {
+      "from": "src-tauri/src/core/import.rs",
+      "to": "src-tauri/src/integrations/github.rs"
+    },
+    {
+      "from": "src-tauri/src/core/import.rs",
+      "to": "src-tauri/src/core/parser.rs"
+    },
+    {
+      "from": "src-tauri/src/core/installation.rs",
+      "to": "src-tauri/src/core/import.rs"
+    },
+    {
+      "from": "src-tauri/src/core/installation.rs",
+      "to": "src-tauri/src/storage/backup.rs"
+    },
+    {
+      "from": "src-tauri/src/core/lifecycle.rs",
+      "to": "src-tauri/src/storage/backup.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src/features/skills/client.ts",
+      "to": "src-tauri/src/commands/skills.rs"
+    },
+    {
+      "from": "src-tauri/src/core/sync.rs",
+      "to": "src-tauri/src/core/installation.rs"
+    },
+    {
+      "from": "src-tauri/src/core/updates.rs",
+      "to": "src-tauri/src/integrations/github.rs"
+    },
+    {
+      "from": "src-tauri/src/core/versions.rs",
+      "to": "src-tauri/src/storage/backup.rs"
+    },
+    {
+      "from": "src-tauri/src/core/profiles.rs",
+      "to": "src-tauri/src/core/sync.rs"
+    },
+    {
+      "from": "src-tauri/src/security/security_diff.rs",
+      "to": "src-tauri/src/core/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/convert.rs",
+      "to": "src-tauri/src/compatibility/check.rs"
+    },
+    {
+      "from": "src/features/reports/SkillReport.tsx",
+      "to": "src-tauri/src/commands/reports.rs"
+    },
+    {
+      "from": "src-tauri/src/evaluation/benchmark.rs",
+      "to": "src-tauri/src/evaluation/sandbox.rs"
+    },
+    {
+      "from": "src-tauri/src/ecosystem/cloud_sync.rs",
+      "to": "src-tauri/src/core/sync.rs"
+    },
+    {
+      "from": "src-tauri/src/sdk/adapter.rs",
+      "to": "src-tauri/src/platform/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/platform/grok.rs",
+      "to": "src-tauri/src/platform/mod.rs"
+    },
+    {
+      "from": "src/main.tsx",
+      "to": "src/styles.css"
+    },
+    {
+      "from": "src/App.tsx",
+      "to": "src/features/skills/SkillDashboard.tsx"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/browserScan.ts"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/examples.ts"
+    },
+    {
+      "from": "src/features/skills/examples.ts",
+      "to": "src/features/skills/browserScan.ts"
+    },
+    {
+      "from": "tests/browser-scan.test.mjs",
+      "to": "src/features/skills/browserScan.ts"
+    },
+    {
+      "from": "tests/local-preview.test.mjs",
+      "to": "local/server.mjs"
+    },
+    {
+      "from": "local/server.mjs",
+      "to": "local/installedSkills.mjs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/scanConsent.ts"
+    },
+    {
+      "from": "src/features/skills/scanConsent.ts",
+      "to": "src/features/skills/browserScan.ts"
+    },
+    {
+      "from": "tests/installed-skills.test.mjs",
+      "to": "local/installedSkills.mjs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/githubImport.ts"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/skillImports.ts"
+    },
+    {
+      "from": "tests/github-import.test.mjs",
+      "to": "src/features/skills/githubImport.ts"
+    }
+  ]
+}

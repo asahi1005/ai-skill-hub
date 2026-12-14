@@ -1,0 +1,39 @@
+# AI Skill Hub
+
+本機優先的跨平台 AI Skill 管理工具。P0 測試版可從本機資料夾找出 SKILL.md，搜尋清單，並查看中繼資料、基本格式檢查與原文。
+
+## 測試所選資料夾
+
+完成 `pnpm build:offline` 後，可直接用 Edge 或 Chrome 開啟 `dist-offline/index.html`。也可執行 `pnpm start`，開啟 `http://127.0.0.1:4174/`。
+
+在 Codex 安裝 [skill-hub](skills/skill-hub/SKILL.md) 後，可在本專案的工作區呼叫 `$skill-hub`，開啟或啟動本機介面。
+
+首頁從空白開始。按「選取 Skill 資料夾」，在系統視窗選擇資料夾或貼上路徑。瀏覽器會解析所選資料夾及子資料夾中的 SKILL.md，顯示 Skill 名稱、描述、相對路徑、格式提示及原文。
+
+也可用「開啟單檔」選擇一份 SKILL.md，或用「載入範例」查看內建範例。手動選取由瀏覽器唯讀處理，「清除結果」或重新整理會回到空白首頁。
+
+使用 `pnpm start` 啟動的本機版本另有「偵測常用位置」。每次都會先顯示 Codex、Claude Code 和 Gemini CLI 的候選目錄，按「允許掃描」才會由本機服務唯讀掃描，按「取消」會回到原畫面。結果只保留在目前頁面，所用的目錄由程式固定，並包含設定的 `CODEX_HOME`。直接開啟離線 HTML 可使用手動選取。
+
+## 匯入 Skill
+
+在本機測試版開啟一份 Skill，從詳情按「加入匯入庫」。也可按「從 GitHub 匯入」並貼上公開專案、Skill 資料夾或 SKILL.md 的連結。專案首頁會嘗試讀取預設分支根目錄的 SKILL.md。GitHub 內容會先開成預覽，供確認後儲存。
+
+「開啟匯入庫」會載入在同一瀏覽器設定檔、同一本機網址儲存的快照。相同來源和內容會合併，且清除目前畫面不會刪除已匯入的項目。這一階段保存 SKILL.md 和來源資料，完整 Skill 附件及平台安裝安排在後續開發。
+
+## 開發
+
+準備 Node.js 22.12 以上及 pnpm。Windows 桌面開發還需要 Rust、Microsoft C++ Build Tools 及 WebView2。詳見 [Tauri 2 開發環境](https://v2.tauri.app/start/prerequisites/)。
+
+```powershell
+pnpm install
+pnpm dev
+pnpm test
+pnpm build
+pnpm build:offline
+```
+
+`pnpm dev` 在 `http://127.0.0.1:1420` 啟動網頁預覽。執行桌面版時，先停止網頁預覽，再執行 `pnpm tauri dev`，由 Tauri 啟動 Vite。
+
+## 架構圖
+
+將本資料夾設為 Codex 工作區後，執行 `$arch-studio` 開啟圖表。優先度、檔案用途及直接依賴定義在 `architecture.json`。Checkfile 自動更新檔案狀態。圖上的檔案到齊代表已配置該模組的預定檔案，功能驗收以建置與測試結果為準。

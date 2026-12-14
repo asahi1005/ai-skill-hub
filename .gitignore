@@ -1,0 +1,5 @@
+/node_modules/
+/dist/
+/dist-offline/
+/src-tauri/target/
+*.local
