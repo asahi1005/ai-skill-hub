@@ -9,8 +9,11 @@ use thiserror::Error;
 
 use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, SkillSource};
 
-const SCHEMA_VERSION: i64 = 1;
+use super::files::PackageEntry;
+
+const SCHEMA_VERSION: i64 = 2;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
+const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -40,13 +43,15 @@ impl SkillCatalog {
 
         let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version = migration.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        match version {
-            0 => {
-                migration.execute_batch(INITIAL_SCHEMA)?;
-                migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            }
-            SCHEMA_VERSION => {}
-            other => return Err(CatalogError::UnsupportedVersion(other)),
+        if !(0..=SCHEMA_VERSION).contains(&version) {
+            return Err(CatalogError::UnsupportedVersion(version));
+        }
+        if version == 0 {
+            migration.execute_batch(INITIAL_SCHEMA)?;
+        }
+        if version < 2 {
+            migration.execute_batch(PACKAGE_SCHEMA)?;
+            migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;
 
@@ -57,26 +62,55 @@ impl SkillCatalog {
 
     pub fn save_skill(&self, skill: &SkillManifest) -> Result<i64, CatalogError> {
         skill.validate()?;
-        let (kind, location) = match &skill.source {
-            SkillSource::Local(location) => ("local", location),
-            SkillSource::GitHub(location) => ("github", location),
-        };
-        Ok(self.lock()?.query_row(
-            "INSERT INTO skills (name, description, compatibility, source_kind, source_location)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (source_kind, source_location) DO UPDATE SET
-               name = excluded.name, description = excluded.description,
-               compatibility = excluded.compatibility
-             RETURNING id",
-            params![
-                skill.name,
-                skill.description,
-                skill.compatibility,
-                kind,
-                location
-            ],
-            |row| row.get(0),
-        )?)
+        let connection = self.lock()?;
+        Ok(upsert_skill(&connection, skill)?)
+    }
+
+    pub(crate) fn save_package(
+        &self,
+        skill: &SkillManifest,
+        entries: &[PackageEntry],
+    ) -> Result<i64, CatalogError> {
+        skill.validate()?;
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id = upsert_skill(&transaction, skill)?;
+        transaction.execute(
+            "DELETE FROM skill_package_entries WHERE skill_id = ?1",
+            [id],
+        )?;
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO skill_package_entries (skill_id, relative_path, contents, executable)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for entry in entries {
+                insert.execute(params![
+                    id,
+                    entry.relative_path,
+                    entry.contents,
+                    entry.executable
+                ])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn package_entries(&self, id: i64) -> Result<Vec<PackageEntry>, CatalogError> {
+        let connection = self.lock()?;
+        let mut query = connection.prepare(
+            "SELECT relative_path, contents, executable FROM skill_package_entries
+             WHERE skill_id = ?1 ORDER BY relative_path",
+        )?;
+        let entries = query.query_map([id], |row| {
+            Ok(PackageEntry {
+                relative_path: row.get(0)?,
+                contents: row.get(1)?,
+                executable: row.get(2)?,
+            })
+        })?;
+        Ok(entries.collect::<Result<_, _>>()?)
     }
 
     pub fn skill(&self, id: i64) -> Result<Option<SkillManifest>, CatalogError> {
@@ -181,6 +215,29 @@ impl SkillCatalog {
             .lock()
             .map_err(|_| CatalogError::Unavailable)
     }
+}
+
+fn upsert_skill(connection: &Connection, skill: &SkillManifest) -> rusqlite::Result<i64> {
+    let (kind, location) = match &skill.source {
+        SkillSource::Local(location) => ("local", location),
+        SkillSource::GitHub(location) => ("github", location),
+    };
+    connection.query_row(
+        "INSERT INTO skills (name, description, compatibility, source_kind, source_location)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (source_kind, source_location) DO UPDATE SET
+           name = excluded.name, description = excluded.description,
+           compatibility = excluded.compatibility
+         RETURNING id",
+        params![
+            skill.name,
+            skill.description,
+            skill.compatibility,
+            kind,
+            location
+        ],
+        |row| row.get(0),
+    )
 }
 
 #[cfg(test)]

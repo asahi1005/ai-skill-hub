@@ -50,6 +50,8 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 
 原生探索模組可從明確提供的使用者目錄與工作區找出 Codex、Claude Code 和 Gemini CLI 的 Skill。每個搜尋根目錄只讀取本層與直接子資料夾的 `SKILL.md`，共用目錄會保留所有適用平台。命令偵測檢查指定的 PATH 目錄，Skill 探索只讀取文件。
 
+原生本機匯入可將單一 Skill 資料夾的 `SKILL.md`、檔案附件與空目錄一起保存到 SQLite。重新匯入同一來源會以單筆交易更新內容。每份上限為 32 MiB、2,048 個項目與 32 層，`SKILL.md` 上限為 1 MiB。匯入忽略 `.git`，遇到連結或不支援的路徑會中止。桌面畫面的選取與匯入操作會在 IPC 階段接上這項功能。
+
 ## 架構圖
 
 將本資料夾設為 Codex 工作區後，執行 `$arch-studio` 開啟圖表。優先度、檔案用途及直接依賴定義在 `architecture.json`。Checkfile 自動更新檔案狀態。圖上的檔案到齊代表已配置該模組的預定檔案，功能驗收以建置與測試結果為準。

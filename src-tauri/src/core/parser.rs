@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use crate::domain::skill::{InvalidManifest, SkillManifest, SkillSource};
 
-pub const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
+pub use crate::domain::skill::MAX_MANIFEST_BYTES;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ParseError {

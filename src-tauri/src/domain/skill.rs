@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+pub const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkillSource {
     Local(String),

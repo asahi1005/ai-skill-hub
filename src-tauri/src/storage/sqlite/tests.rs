@@ -1,5 +1,55 @@
 use super::*;
 
+#[test]
+fn migration_from_version_one_preserves_existing_skills_and_settings() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("version-1.sqlite3");
+    let previous = Connection::open(&file).unwrap();
+    previous.execute_batch(INITIAL_SCHEMA).unwrap();
+    previous.pragma_update(None, "user_version", 1).unwrap();
+    previous
+        .execute("INSERT INTO settings VALUES ('locale', 'zh-Hant')", [])
+        .unwrap();
+    let skill = manifest(SkillSource::Local("older/SKILL.md".into()));
+    let id = upsert_skill(&previous, &skill).unwrap();
+    drop(previous);
+
+    let catalog = SkillCatalog::open(&file).unwrap();
+    assert_eq!(catalog.skill(id).unwrap(), Some(skill));
+    assert_eq!(
+        catalog.setting("locale").unwrap().as_deref(),
+        Some("zh-Hant")
+    );
+    assert!(catalog.package_entries(id).unwrap().is_empty());
+}
+
+#[test]
+fn rolls_back_metadata_and_old_attachments_if_replacing_a_package_fails() {
+    let catalog = SkillCatalog::open(":memory:").unwrap();
+    let mut skill = manifest(SkillSource::Local("previous/SKILL.md".into()));
+    let previous = PackageEntry {
+        relative_path: "SKILL.md".into(),
+        contents: Some(vec![1]),
+        executable: false,
+    };
+    let id = catalog
+        .save_package(&skill, std::slice::from_ref(&previous))
+        .unwrap();
+    let old_skill = skill.clone();
+    skill.description = "New description".into();
+    let replacement = || PackageEntry {
+        relative_path: "SKILL.md".into(),
+        contents: Some(vec![2]),
+        executable: false,
+    };
+    assert!(matches!(
+        catalog.save_package(&skill, &[replacement(), replacement()]),
+        Err(CatalogError::Sql(_))
+    ));
+    assert_eq!(catalog.skill(id).unwrap(), Some(old_skill));
+    assert_eq!(catalog.package_entries(id).unwrap(), vec![previous]);
+}
+
 fn manifest(source: SkillSource) -> SkillManifest {
     SkillManifest {
         name: "weekly-digest".into(),
