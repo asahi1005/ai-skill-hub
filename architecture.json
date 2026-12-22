@@ -74,7 +74,9 @@
       "dependsOn": [
         "shell",
         "model",
-        "storage"
+        "storage",
+        "platform",
+        "discovery"
       ],
       "statusMode": "auto"
     },
@@ -122,12 +124,16 @@
       "group": "P0 · Skill 探索與解析",
       "description": "依平台介接提供的路徑掃描 Skill，並解析 SKILL.md。",
       "files": [
+        "src-tauri/src/core/mod.rs",
         "src-tauri/src/core/discovery.rs",
-        "src-tauri/src/core/parser.rs"
+        "src-tauri/src/core/parser.rs",
+        "src-tauri/src/core/discovery/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/core/discovery.rs": "列舉支援平台的本機 Skill 目錄。",
-        "src-tauri/src/core/parser.rs": "解析 SKILL.md 內的名稱、描述和中繼資料。"
+        "src-tauri/src/core/parser.rs": "解析 SKILL.md 內的名稱、描述和中繼資料。",
+        "src-tauri/src/core/mod.rs": "匯出唯讀探索與 Skill 前置資料解析介面。",
+        "src-tauri/src/core/discovery/tests.rs": "透過合成目錄驗證平台路徑、唯讀探索、解析與錯誤隔離。"
       },
       "dependsOn": [
         "platform",
@@ -846,6 +852,46 @@
     {
       "from": "src-tauri/src/main.rs",
       "to": "src-tauri/src/lib.rs"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/platform/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/core/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/discovery.rs"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/parser.rs"
+    },
+    {
+      "from": "src-tauri/src/core/discovery.rs",
+      "to": "src-tauri/src/platform/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/core/discovery/tests.rs",
+      "to": "src-tauri/src/core/discovery.rs"
+    },
+    {
+      "from": "src-tauri/src/platform/mod.rs",
+      "to": "src-tauri/src/platform/codex.rs"
+    },
+    {
+      "from": "src-tauri/src/platform/mod.rs",
+      "to": "src-tauri/src/platform/claude_code.rs"
+    },
+    {
+      "from": "src-tauri/src/platform/mod.rs",
+      "to": "src-tauri/src/platform/gemini_cli.rs"
+    },
+    {
+      "from": "src-tauri/src/platform/mod.rs",
+      "to": "src-tauri/src/platform/detection.rs"
     }
   ]
 }

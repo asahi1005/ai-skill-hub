@@ -48,6 +48,8 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 
 可用 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib` 驗證 SQLite 遷移與持久性。
 
+原生探索模組可從明確提供的使用者目錄與工作區找出 Codex、Claude Code 和 Gemini CLI 的 Skill。每個搜尋根目錄只讀取本層與直接子資料夾的 `SKILL.md`，共用目錄會保留所有適用平台。命令偵測檢查指定的 PATH 目錄，Skill 探索只讀取文件。
+
 ## 架構圖
 
 將本資料夾設為 Codex 工作區後，執行 `$arch-studio` 開啟圖表。優先度、檔案用途及直接依賴定義在 `architecture.json`。Checkfile 自動更新檔案狀態。圖上的檔案到齊代表已配置該模組的預定檔案，功能驗收以建置與測試結果為準。
