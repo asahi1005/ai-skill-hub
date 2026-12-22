@@ -160,7 +160,7 @@ pub(crate) fn snapshot(folder: &Path) -> Result<(PathBuf, Vec<PackageEntry>), Pa
     Ok((canonical, entries))
 }
 
-fn is_link(metadata: &Metadata) -> bool {
+pub(crate) fn is_link(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use cap_std::fs::MetadataExt;

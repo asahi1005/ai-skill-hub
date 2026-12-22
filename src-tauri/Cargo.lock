@@ -21,10 +21,12 @@ dependencies = [
 name = "ai-skill-hub"
 version = "0.1.0"
 dependencies = [
+ "cap-primitives",
  "cap-std",
  "percent-encoding",
  "reqwest",
  "rusqlite",
+ "rustix",
  "serde",
  "serde-saphyr",
  "serde_json",
@@ -32,6 +34,8 @@ dependencies = [
  "tauri-build",
  "tempfile",
  "thiserror 2.0.21",
+ "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

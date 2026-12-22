@@ -11,10 +11,14 @@ use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, Skil
 
 use super::files::PackageEntry;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 const GITHUB_SCHEMA: &str = include_str!("../../migrations/0003_github_provenance.sql");
+const INSTALL_SCHEMA: &str = include_str!("../../migrations/0004_pending_installations.sql");
+
+mod installations;
+pub use installations::InstallationError;
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -55,6 +59,9 @@ impl SkillCatalog {
         }
         if version < 3 {
             migration.execute_batch(GITHUB_SCHEMA)?;
+        }
+        if version < 4 {
+            migration.execute_batch(INSTALL_SCHEMA)?;
             migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;
@@ -122,18 +129,7 @@ impl SkillCatalog {
 
     pub fn package_entries(&self, id: i64) -> Result<Vec<PackageEntry>, CatalogError> {
         let connection = self.lock()?;
-        let mut query = connection.prepare(
-            "SELECT relative_path, contents, executable FROM skill_package_entries
-             WHERE skill_id = ?1 ORDER BY relative_path",
-        )?;
-        let entries = query.query_map([id], |row| {
-            Ok(PackageEntry {
-                relative_path: row.get(0)?,
-                contents: row.get(1)?,
-                executable: row.get(2)?,
-            })
-        })?;
-        Ok(entries.collect::<Result<_, _>>()?)
+        Ok(read_package_entries(&connection, id)?)
     }
 
     pub fn skill(&self, id: i64) -> Result<Option<SkillManifest>, CatalogError> {
@@ -177,21 +173,8 @@ impl SkillCatalog {
         location: &str,
         state: DeploymentState,
     ) -> Result<(), CatalogError> {
-        let state = match state {
-            DeploymentState::Enabled => "enabled",
-            DeploymentState::Disabled => "disabled",
-        };
-        let changed = self.lock()?.execute(
-            "INSERT INTO deployments (skill_id, platform, location, state) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (platform, location) DO UPDATE SET state = excluded.state
-             WHERE deployments.skill_id = excluded.skill_id",
-            params![skill_id, platform, location, state],
-        )?;
-        if changed == 0 {
-            Err(CatalogError::DeploymentConflict)
-        } else {
-            Ok(())
-        }
+        let connection = self.lock()?;
+        write_deployment(&connection, skill_id, platform, location, state)
     }
 
     pub fn deployment(
@@ -237,6 +220,45 @@ impl SkillCatalog {
         self.connection
             .lock()
             .map_err(|_| CatalogError::Unavailable)
+    }
+}
+
+fn read_package_entries(connection: &Connection, id: i64) -> rusqlite::Result<Vec<PackageEntry>> {
+    let mut query = connection.prepare(
+        "SELECT relative_path, contents, executable FROM skill_package_entries
+         WHERE skill_id = ?1 ORDER BY relative_path",
+    )?;
+    let entries = query.query_map([id], |row| {
+        Ok(PackageEntry {
+            relative_path: row.get(0)?,
+            contents: row.get(1)?,
+            executable: row.get(2)?,
+        })
+    })?;
+    entries.collect()
+}
+
+fn write_deployment(
+    connection: &Connection,
+    skill_id: i64,
+    platform: &str,
+    location: &str,
+    state: DeploymentState,
+) -> Result<(), CatalogError> {
+    let state = match state {
+        DeploymentState::Enabled => "enabled",
+        DeploymentState::Disabled => "disabled",
+    };
+    let changed = connection.execute(
+        "INSERT INTO deployments (skill_id, platform, location, state) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (platform, location) DO UPDATE SET state = excluded.state
+         WHERE deployments.skill_id = excluded.skill_id",
+        params![skill_id, platform, location, state],
+    )?;
+    if changed == 0 {
+        Err(CatalogError::DeploymentConflict)
+    } else {
+        Ok(())
     }
 }
 

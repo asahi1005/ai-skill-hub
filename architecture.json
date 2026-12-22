@@ -154,7 +154,10 @@
         "src-tauri/src/storage/files.rs",
         "src-tauri/src/storage/sqlite/tests.rs",
         "src-tauri/migrations/0002_skill_packages.sql",
-        "src-tauri/migrations/0003_github_provenance.sql"
+        "src-tauri/migrations/0003_github_provenance.sql",
+        "src-tauri/migrations/0004_pending_installations.sql",
+        "src-tauri/src/storage/install_files.rs",
+        "src-tauri/src/storage/sqlite/installations.rs"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
@@ -163,7 +166,10 @@
         "src-tauri/src/storage/mod.rs": "匯出 SQLite Skill 資料庫介面。",
         "src-tauri/src/storage/sqlite/tests.rs": "使用暫存 SQLite 檔案驗證遷移、重啟持久性與關聯約束。",
         "src-tauri/migrations/0002_skill_packages.sql": "新增保存 Skill 附件與目錄結構的資料表。",
-        "src-tauri/migrations/0003_github_provenance.sql": "儲存 GitHub Skill 套件對應的已解析提交識別碼。"
+        "src-tauri/migrations/0003_github_provenance.sql": "儲存 GitHub Skill 套件對應的已解析提交識別碼。",
+        "src-tauri/migrations/0004_pending_installations.sql": "記錄安裝中的目標、暫存位置與資料夾識別碼，以便中斷後續作。",
+        "src-tauri/src/storage/install_files.rs": "驗證附件、準備暫存資料夾，並以不覆蓋的方式移入目標。",
+        "src-tauri/src/storage/sqlite/installations.rs": "協調安裝進度、磁碟復原與 SQLite 部署紀錄。"
       },
       "dependsOn": [
         "model"
@@ -214,12 +220,14 @@
       "files": [
         "src-tauri/src/core/import.rs",
         "src-tauri/src/core/installation.rs",
+        "src-tauri/src/core/installation/tests.rs",
         "src-tauri/src/core/lifecycle.rs",
         "src-tauri/src/core/import/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/core/import.rs": "匯入本機或 GitHub 來源並檢查輸入路徑。",
-        "src-tauri/src/core/installation.rs": "將已匯入的 Skill 安裝至指定平台。",
+        "src-tauri/src/core/installation.rs": "將已匯入的 Skill 安裝至使用者指定的工具和範圍。",
+        "src-tauri/src/core/installation/tests.rs": "在隔離目錄驗證多平台安裝、同名保護、重試與並行安裝。",
         "src-tauri/src/core/lifecycle.rs": "管理啟用、停用及解除安裝，並保留備份。",
         "src-tauri/src/core/import/tests.rs": "以暫存目錄驗證完整附件、重新匯入、來源驗證及失敗回復。"
       },
@@ -720,11 +728,11 @@
     },
     {
       "from": "src-tauri/src/core/installation.rs",
-      "to": "src-tauri/src/core/import.rs"
+      "to": "src-tauri/src/platform/mod.rs"
     },
     {
       "from": "src-tauri/src/core/installation.rs",
-      "to": "src-tauri/src/storage/backup.rs"
+      "to": "src-tauri/src/storage/sqlite/installations.rs"
     },
     {
       "from": "src-tauri/src/core/lifecycle.rs",
@@ -957,6 +965,38 @@
     {
       "from": "src-tauri/src/storage/sqlite.rs",
       "to": "src-tauri/migrations/0003_github_provenance.sql"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0004_pending_installations.sql"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/installation.rs"
+    },
+    {
+      "from": "src-tauri/src/core/installation/tests.rs",
+      "to": "src-tauri/src/core/installation.rs"
+    },
+    {
+      "from": "src-tauri/src/core/installation/tests.rs",
+      "to": "src-tauri/src/core/import.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite/installations.rs",
+      "to": "src-tauri/src/storage/install_files.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/install_files.rs",
+      "to": "src-tauri/src/storage/files.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/mod.rs",
+      "to": "src-tauri/src/storage/install_files.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/src/storage/sqlite/installations.rs"
     }
   ]
 }

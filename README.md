@@ -54,6 +54,10 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 
 原生 GitHub 匯入支援公開專案首頁、`tree` 資料夾、`blob` 的 `SKILL.md` 及其 Raw 連結。專案首頁使用預設分支。資料夾內的 `SKILL.md` 和附件都來自同一個提交，SQLite 會保存來源網址與提交 SHA。匯入沿用本機的大小與路徑限制，並在遇到 Git 子模組或不完整的檔案清單時中止。分支名稱含 `/` 時可在連結中編碼為 `%2F`，也可以使用提交 SHA 指定版本。桌面匯入介面會在 IPC 階段接上原生功能。
 
+原生安裝支援為 Codex、Claude Code 或 Gemini CLI 選擇使用者或工作區範圍。Codex 預設使用 `.agents/skills`，也可指定 Codex 主目錄。Gemini CLI 同樣會讀取 `.agents/skills`，選 Gemini CLI 安裝時則使用 `.gemini/skills`。Claude Code 使用 `.claude/skills`。[Codex 文件](https://learn.chatgpt.com/docs/build-skills) · [Claude Code 文件](https://code.claude.com/docs/en/skills) · [Gemini CLI 文件](https://geminicli.com/docs/cli/skills/)
+
+安裝會在 Skill 目錄旁準備完整套件，再移入目標。若有同名檔案或資料夾，原內容會保留。中斷後可用同一個 Skill 和目標重試。可執行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib core::installation` 在隔離目錄驗證。桌面安裝按鈕會在第 8 步接上。
+
 ## 架構圖
 
 將本資料夾設為 Codex 工作區後，執行 `$arch-studio` 開啟圖表。優先度、檔案用途及直接依賴定義在 `architecture.json`。Checkfile 自動更新檔案狀態。圖上的檔案到齊代表已配置該模組的預定檔案，功能驗收以建置與測試結果為準。
