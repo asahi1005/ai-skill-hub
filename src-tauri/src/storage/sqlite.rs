@@ -11,14 +11,18 @@ use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, Skil
 
 use super::files::PackageEntry;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 const GITHUB_SCHEMA: &str = include_str!("../../migrations/0003_github_provenance.sql");
 const INSTALL_SCHEMA: &str = include_str!("../../migrations/0004_pending_installations.sql");
+const LIFECYCLE_SCHEMA: &str = include_str!("../../migrations/0005_skill_lifecycle.sql");
 
 mod installations;
+mod lifecycle;
 pub use installations::InstallationError;
+pub(crate) use lifecycle::LifecycleAction;
+pub use lifecycle::LifecycleError;
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -62,6 +66,9 @@ impl SkillCatalog {
         }
         if version < 4 {
             migration.execute_batch(INSTALL_SCHEMA)?;
+        }
+        if version < 5 {
+            migration.execute_batch(LIFECYCLE_SCHEMA)?;
             migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;

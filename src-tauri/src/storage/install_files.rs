@@ -8,6 +8,7 @@ use cap_std::{
     ambient_authority,
     fs::{Dir, OpenOptions},
 };
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::files::{
@@ -17,6 +18,21 @@ use crate::domain::skill::MAX_MANIFEST_BYTES;
 
 const STAGE_PREFIX: &str = ".skill-hub-install-";
 const PAYLOAD: &str = "payload";
+
+/// Journal locations are single components beneath already-opened directories.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) enum SkillSlot {
+    Live,
+    Held(String),
+    Stage(String),
+}
+
+struct LocatedSlot {
+    dir: Dir,
+    name: String,
+    #[cfg(windows)]
+    parent: PathBuf,
+}
 
 pub(crate) struct InstallRoot {
     pub(crate) path: PathBuf,
@@ -28,17 +44,25 @@ pub(crate) struct InstallRoot {
 
 impl InstallRoot {
     pub(crate) fn open(base: &Path, relative_root: &str) -> io::Result<Self> {
+        Self::open_selected(base, relative_root, true)
+    }
+
+    pub(crate) fn open_existing(base: &Path, relative_root: &str) -> io::Result<Self> {
+        Self::open_selected(base, relative_root, false)
+    }
+
+    fn open_selected(base: &Path, relative_root: &str, create: bool) -> io::Result<Self> {
         let mut path = base.canonicalize()?;
         let mut dir = Dir::open_ambient_dir(&path, ambient_authority())?;
         let (parent, leaf) = relative_root
             .rsplit_once('/')
             .unwrap_or(("", relative_root));
         for name in parent.split('/').filter(|name| !name.is_empty()) {
-            dir = create_directory(&dir, name)?;
+            dir = selected_directory(&dir, name, create)?;
             path.push(name);
         }
         let stage_parent = dir;
-        let dir = create_directory(&stage_parent, leaf)?;
+        let dir = selected_directory(&stage_parent, leaf, create)?;
         Ok(Self {
             path: path.join(leaf).canonicalize()?,
             dir,
@@ -125,17 +149,91 @@ impl InstallRoot {
     }
 
     pub(crate) fn installed_identity(&self, name: &str) -> io::Result<String> {
-        let dir = open_directory(&self.dir, Path::new(name))?;
-        let manifest = dir.symlink_metadata("SKILL.md")?;
-        if !manifest.is_file() || is_link(&manifest) {
-            return Err(invalid_path());
-        }
-        directory_identity(&dir)
+        self.slot_identity(name, &SkillSlot::Live)?
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 
     pub(crate) fn publish(&self, stage_name: &str, name: &str) -> io::Result<()> {
-        let stage = self.open_stage(stage_name)?;
-        rename_new(&stage, self, stage_name, name)
+        self.move_slot(
+            name,
+            &SkillSlot::Stage(stage_name.to_owned()),
+            &SkillSlot::Live,
+        )
+    }
+
+    pub(crate) fn open_slot(&self, skill: &str, slot: &SkillSlot) -> io::Result<Dir> {
+        let location = self.locate(skill, slot)?;
+        open_directory(&location.dir, Path::new(&location.name))
+    }
+
+    pub(crate) fn slot_identity(
+        &self,
+        skill: &str,
+        slot: &SkillSlot,
+    ) -> io::Result<Option<String>> {
+        let directory = match self.open_slot(skill, slot) {
+            Ok(directory) => directory,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let manifest = directory.symlink_metadata("SKILL.md")?;
+        if !manifest.is_file() || is_link(&manifest) {
+            return Err(invalid_path());
+        }
+        directory_identity(&directory).map(Some)
+    }
+
+    pub(crate) fn move_slot(
+        &self,
+        skill: &str,
+        from: &SkillSlot,
+        to: &SkillSlot,
+    ) -> io::Result<()> {
+        let source = self.locate(skill, from)?;
+        let destination = self.locate(skill, to)?;
+        rename_new(&source, &destination)?;
+        sync_dir(&source.dir)?;
+        sync_dir(&destination.dir)
+    }
+
+    pub(crate) fn sync_slot_parent(&self, skill: &str, slot: &SkillSlot) -> io::Result<()> {
+        match self.locate(skill, slot) {
+            Ok(location) => sync_dir(&location.dir),
+            Err(error)
+                if matches!(slot, SkillSlot::Stage(_))
+                    && error.kind() == io::ErrorKind::NotFound =>
+            {
+                sync_dir(&self.stage_parent)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn locate(&self, skill: &str, slot: &SkillSlot) -> io::Result<LocatedSlot> {
+        match slot {
+            SkillSlot::Live if portable_name(skill) => Ok(LocatedSlot {
+                name: skill.to_owned(),
+                dir: self.dir.try_clone()?,
+                #[cfg(windows)]
+                parent: self.path.clone(),
+            }),
+            SkillSlot::Held(id) => {
+                let uuid = Uuid::parse_str(id).map_err(|_| invalid_path())?;
+                Ok(LocatedSlot {
+                    name: format!(".skill-hub-held-{}", uuid.simple()),
+                    dir: self.stage_parent.try_clone()?,
+                    #[cfg(windows)]
+                    parent: self.stage_path.clone(),
+                })
+            }
+            SkillSlot::Stage(stage) => Ok(LocatedSlot {
+                name: PAYLOAD.to_owned(),
+                dir: self.open_stage(stage)?,
+                #[cfg(windows)]
+                parent: self.stage_path.join(stage),
+            }),
+            SkillSlot::Live => Err(invalid_path()),
+        }
     }
 
     pub(crate) fn clear_empty_stage(&self, name: &str) -> io::Result<()> {
@@ -174,11 +272,13 @@ fn open_directory(dir: &Dir, path: &Path) -> io::Result<Dir> {
     Ok(opened)
 }
 
-fn create_directory(parent: &Dir, name: &str) -> io::Result<Dir> {
-    match parent.create_dir(name) {
-        Ok(()) => sync_dir(parent)?,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(error) => return Err(error),
+fn selected_directory(parent: &Dir, name: &str, create: bool) -> io::Result<Dir> {
+    if create {
+        match parent.create_dir(name) {
+            Ok(()) => sync_dir(parent)?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
     }
     open_directory(parent, Path::new(name))
 }
@@ -236,14 +336,14 @@ fn validate_entries(
 }
 
 #[cfg(unix)]
-fn directory_identity(dir: &Dir) -> io::Result<String> {
+pub(super) fn directory_identity(dir: &Dir) -> io::Result<String> {
     use cap_std::fs::MetadataExt;
     let metadata = dir.dir_metadata()?;
     Ok(format!("{:016x}:{:016x}", metadata.dev(), metadata.ino()))
 }
 
 #[cfg(windows)]
-fn directory_identity(dir: &Dir) -> io::Result<String> {
+pub(super) fn directory_identity(dir: &Dir) -> io::Result<String> {
     use std::{mem::MaybeUninit, os::windows::io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
@@ -275,27 +375,26 @@ fn sync_dir(_dir: &Dir) -> io::Result<()> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn rename_new(stage: &Dir, root: &InstallRoot, _stage_name: &str, name: &str) -> io::Result<()> {
+fn rename_new(from: &LocatedSlot, to: &LocatedSlot) -> io::Result<()> {
     use rustix::fs::{renameat_with, RenameFlags};
     Ok(renameat_with(
-        stage,
-        PAYLOAD,
-        &root.dir,
-        name,
+        &from.dir,
+        from.name.as_str(),
+        &to.dir,
+        to.name.as_str(),
         RenameFlags::NOREPLACE,
     )?)
 }
 
 #[cfg(windows)]
-fn rename_new(stage: &Dir, root: &InstallRoot, stage_name: &str, name: &str) -> io::Result<()> {
+fn rename_new(from: &LocatedSlot, to: &LocatedSlot) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
 
-    let from = root.stage_path.join(stage_name);
-    let current_stage = Dir::open_ambient_dir(&from, ambient_authority())?;
-    let current_root = Dir::open_ambient_dir(&root.path, ambient_authority())?;
-    if directory_identity(stage)? != directory_identity(&current_stage)?
-        || directory_identity(&root.dir)? != directory_identity(&current_root)?
+    let current_source = Dir::open_ambient_dir(&from.parent, ambient_authority())?;
+    let current_target = Dir::open_ambient_dir(&to.parent, ambient_authority())?;
+    if directory_identity(&from.dir)? != directory_identity(&current_source)?
+        || directory_identity(&to.dir)? != directory_identity(&current_target)?
     {
         return Err(invalid_path());
     }
@@ -305,8 +404,8 @@ fn rename_new(stage: &Dir, root: &InstallRoot, stage_name: &str, name: &str) -> 
             .chain([0])
             .collect::<Vec<_>>()
     };
-    let source = wide(from.join(PAYLOAD));
-    let target = wide(root.path.join(name));
+    let source = wide(from.parent.join(&from.name));
+    let target = wide(to.parent.join(&to.name));
     // Both paths are NUL-terminated and remain alive for the call. Omitting
     // MOVEFILE_REPLACE_EXISTING makes the OS reject an occupied destination.
     let success = unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), MOVEFILE_WRITE_THROUGH) };
@@ -317,7 +416,7 @@ fn rename_new(stage: &Dir, root: &InstallRoot, stage_name: &str, name: &str) -> 
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-fn rename_new(_stage: &Dir, _root: &InstallRoot, _stage_name: &str, _name: &str) -> io::Result<()> {
+fn rename_new(_from: &LocatedSlot, _to: &LocatedSlot) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
         "exclusive Skill directory moves are unavailable",

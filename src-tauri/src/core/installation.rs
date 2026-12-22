@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::{
+    domain::skill::SkillManifest,
     platform::{InstallationTarget, Platform},
     storage::{files::portable_name, install_files::InstallRoot, SkillCatalog},
 };
@@ -14,6 +15,16 @@ pub fn install_skill(
     skill_id: i64,
     target: &InstallationTarget<'_>,
 ) -> Result<PathBuf, InstallationError> {
+    let skill = selected_skill(catalog, skill_id, target.platform)?;
+    let root = InstallRoot::open(target.base, target.relative_root)?;
+    catalog.install_package(skill_id, &skill, target.platform.key(), &root)
+}
+
+pub(super) fn selected_skill(
+    catalog: &SkillCatalog,
+    skill_id: i64,
+    platform: Platform,
+) -> Result<SkillManifest, InstallationError> {
     let skill = catalog
         .skill(skill_id)?
         .ok_or(InstallationError::MissingSkill)?;
@@ -21,13 +32,12 @@ pub fn install_skill(
         .validate()
         .map_err(InstallationError::InvalidManifest)?;
     if !portable_name(&skill.name)
-        || (target.platform == Platform::ClaudeCode
+        || (platform == Platform::ClaudeCode
             && matches!(skill.name.as_str(), "synced" | "anthropic-skills"))
     {
         return Err(InstallationError::InvalidName);
     }
-    let root = InstallRoot::open(target.base, target.relative_root)?;
-    catalog.install_package(skill_id, &skill, target.platform.key(), &root)
+    Ok(skill)
 }
 
 #[cfg(test)]

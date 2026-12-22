@@ -58,6 +58,8 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 
 安裝會在 Skill 目錄旁準備完整套件，再移入目標。若有同名檔案或資料夾，原內容會保留。中斷後可用同一個 Skill 和目標重試。可執行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib core::installation` 在隔離目錄驗證。桌面安裝按鈕會在第 8 步接上。
 
+已由 Hub 安裝的 Skill 可以停用、重新啟用或解除安裝。停用會將 Skill 和附件移到平台 Skill 目錄旁，重新啟用時移回。解除安裝會保留一份可還原的備份，也可手動備份當前版本。備份可以還原到原目標，若已有同名檔案或資料夾，現有內容會保留。可執行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib core::lifecycle` 驗證。桌面操作介面會在第 8 步接上。
+
 ## 架構圖
 
 將本資料夾設為 Codex 工作區後，執行 `$arch-studio` 開啟圖表。優先度、檔案用途及直接依賴定義在 `architecture.json`。Checkfile 自動更新檔案狀態。圖上的檔案到齊代表已配置該模組的預定檔案，功能驗收以建置與測試結果為準。

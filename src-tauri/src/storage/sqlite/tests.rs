@@ -103,6 +103,67 @@ fn manifest(source: SkillSource) -> SkillManifest {
 }
 
 #[test]
+fn version_four_installations_can_be_disabled_after_migration() {
+    use crate::{
+        core::lifecycle::set_skill_enabled,
+        platform::{InstallationTarget, Platform, Scope, SkillOwner},
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let target = InstallationTarget::select(
+        SkillOwner {
+            platform: Platform::ClaudeCode,
+            scope: Scope::User,
+        },
+        temp.path(),
+        None,
+        None,
+    )
+    .unwrap();
+    std::fs::create_dir_all(target.root()).unwrap();
+    let installed = target.root().canonicalize().unwrap().join("weekly-digest");
+    std::fs::create_dir(&installed).unwrap();
+    std::fs::write(
+        installed.join("SKILL.md"),
+        b"---\nname: weekly-digest\ndescription: Weekly report\n---\n",
+    )
+    .unwrap();
+    let file = temp.path().join("version-4.sqlite3");
+    let previous = Connection::open(&file).unwrap();
+    for schema in [
+        INITIAL_SCHEMA,
+        PACKAGE_SCHEMA,
+        GITHUB_SCHEMA,
+        INSTALL_SCHEMA,
+    ] {
+        previous.execute_batch(schema).unwrap();
+    }
+    previous.pragma_update(None, "user_version", 4).unwrap();
+    let id = upsert_skill(
+        &previous,
+        &manifest(SkillSource::Local("older/SKILL.md".into())),
+    )
+    .unwrap();
+    let path = installed.to_str().unwrap();
+    write_deployment(&previous, id, "claude-code", path, DeploymentState::Enabled).unwrap();
+    drop(previous);
+
+    let catalog = SkillCatalog::open(file).unwrap();
+    assert_eq!(
+        catalog.deployment("claude-code", path).unwrap(),
+        Some((id, DeploymentState::Enabled))
+    );
+    set_skill_enabled(&catalog, id, &target, false).unwrap();
+    assert_eq!(
+        catalog.deployment("claude-code", path).unwrap(),
+        Some((id, DeploymentState::Disabled))
+    );
+    assert!(!installed.exists());
+    set_skill_enabled(&catalog, id, &target, true).unwrap();
+    assert!(installed.join("SKILL.md").is_file());
+}
+
+#[test]
 fn saves_native_catalog_data_and_preserves_it_on_reopen() {
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("skills.sqlite3");

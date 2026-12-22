@@ -62,6 +62,13 @@ pub(crate) fn snapshot(folder: &Path) -> Result<(PathBuf, Vec<PackageEntry>), Pa
     }
     let canonical = folder.canonicalize()?;
     let root = Dir::open_ambient_dir(&canonical, ambient_authority())?;
+    Ok((canonical, snapshot_entries(&root, true)?))
+}
+
+pub(crate) fn snapshot_entries(
+    root: &Dir,
+    ignore_git: bool,
+) -> Result<Vec<PackageEntry>, PackageError> {
     match root.symlink_metadata("SKILL.md") {
         Ok(metadata) if metadata.is_file() && !is_link(&metadata) => {}
         Ok(_) => return Err(PackageError::MissingManifest),
@@ -88,7 +95,10 @@ pub(crate) fn snapshot(folder: &Path) -> Result<(PathBuf, Vec<PackageEntry>), Pa
                 .into_string()
                 .map_err(|_| PackageError::InvalidPath(parent.clone()))?;
             if name.eq_ignore_ascii_case(".git") {
-                continue;
+                if ignore_git {
+                    continue;
+                }
+                return Err(PackageError::InvalidPath(name));
             }
             let relative = if parent.is_empty() {
                 name.clone()
@@ -157,7 +167,7 @@ pub(crate) fn snapshot(folder: &Path) -> Result<(PathBuf, Vec<PackageEntry>), Pa
     }
 
     entries.sort_unstable_by(|left, right| left.relative_path.cmp(&right.relative_path));
-    Ok((canonical, entries))
+    Ok(entries)
 }
 
 pub(crate) fn is_link(metadata: &Metadata) -> bool {

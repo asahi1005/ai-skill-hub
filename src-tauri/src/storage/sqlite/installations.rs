@@ -27,6 +27,8 @@ pub enum InstallationError {
     DestinationOccupied(PathBuf),
     #[error("could not verify the staged or published Skill at {0}; its files were preserved")]
     RecoveryRequired(PathBuf),
+    #[error("a Skill management operation is pending for {0}; retry it before installing")]
+    OperationPending(PathBuf),
     #[error(transparent)]
     Package(#[from] PackageError),
     #[error(transparent)]
@@ -64,6 +66,9 @@ impl SkillCatalog {
         // its identity before moving it. Both interruption points are retryable.
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if super::lifecycle::has_pending_move(&transaction, location)? {
+            return Err(InstallationError::OperationPending(target));
+        }
         if already_installed(&transaction, id, platform, location, root, name)? {
             return Ok(target);
         }
@@ -141,6 +146,10 @@ impl SkillCatalog {
             platform,
             location,
             DeploymentState::Enabled,
+        )?;
+        transaction.execute(
+            "UPDATE deployments SET directory_id = ?1 WHERE platform = ?2 AND location = ?3",
+            params![expected_id, platform, location],
         )?;
         root.clear_empty_stage(&pending.stage_name)?;
         transaction.execute(
