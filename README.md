@@ -44,6 +44,10 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 
 建置完成後，開啟 `src-tauri/target/debug/ai-skill-hub.exe`。首頁顯示「Skill 資料庫」，按「載入範例」可確認清單和詳情能正常顯示。
 
+桌面程式啟動時會在應用程式的本機資料目錄初始化 `catalog/skills.sqlite3`。SQLite 目前提供原生索引、部署紀錄與設定的儲存介面。匯入庫畫面目前仍使用既有的瀏覽器儲存。
+
+可用 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib` 驗證 SQLite 遷移與持久性。
+
 ## 架構圖
 
 將本資料夾設為 Codex 工作區後，執行 `$arch-studio` 開啟圖表。優先度、檔案用途及直接依賴定義在 `architecture.json`。Checkfile 自動更新檔案狀態。圖上的檔案到齊代表已配置該模組的預定檔案，功能驗收以建置與測試結果為準。

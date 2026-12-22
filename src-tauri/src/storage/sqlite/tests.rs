@@ -1,0 +1,170 @@
+use super::*;
+
+fn manifest(source: SkillSource) -> SkillManifest {
+    SkillManifest {
+        name: "weekly-digest".into(),
+        description: "整理每週專案更新".into(),
+        compatibility: Some("支援純文字輸入".into()),
+        source,
+    }
+}
+
+#[test]
+fn saves_native_catalog_data_and_preserves_it_on_reopen() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("skills.sqlite3");
+    let catalog = SkillCatalog::open(&file).unwrap();
+    let mut skill = manifest(SkillSource::Local("資料夾/SKILL.md".into()));
+    let id = catalog.save_skill(&skill).unwrap();
+    let remote = manifest(SkillSource::GitHub(
+        "https://github.com/example/weekly-digest/blob/main/SKILL.md".into(),
+    ));
+    let remote_id = catalog.save_skill(&remote).unwrap();
+    assert_ne!(id, remote_id);
+    skill.description = "整理每週專案更新與決策".into();
+    assert_eq!(catalog.save_skill(&skill).unwrap(), id);
+    catalog.set_setting("locale", "zh-Hant").unwrap();
+    catalog
+        .record_deployment(
+            id,
+            "codex",
+            "skills/weekly-digest",
+            DeploymentState::Enabled,
+        )
+        .unwrap();
+    catalog
+        .record_deployment(
+            id,
+            "codex",
+            "skills/weekly-digest",
+            DeploymentState::Disabled,
+        )
+        .unwrap();
+    drop(catalog);
+
+    let catalog = SkillCatalog::open(&file).unwrap();
+    assert_eq!(catalog.skill(id).unwrap(), Some(skill));
+    assert_eq!(catalog.skill(remote_id).unwrap(), Some(remote));
+    assert_eq!(catalog.skill(-1).unwrap(), None);
+    assert_eq!(
+        catalog.setting("locale").unwrap().as_deref(),
+        Some("zh-Hant")
+    );
+    assert_eq!(catalog.setting("missing").unwrap(), None);
+    assert_eq!(
+        catalog.deployment("codex", "skills/weekly-digest").unwrap(),
+        Some((id, DeploymentState::Disabled))
+    );
+}
+
+#[test]
+fn rejects_invalid_manifests_and_unsafe_deployment_reassignment() {
+    let catalog = SkillCatalog::open(":memory:").unwrap();
+    let mut invalid = manifest(SkillSource::Local("skill".into()));
+    invalid.name = "bad--name".into();
+    assert!(matches!(
+        catalog.save_skill(&invalid),
+        Err(CatalogError::Manifest(InvalidManifest::Name))
+    ));
+    invalid.name = "skill".into();
+    invalid.description = "😀".repeat(513);
+    assert!(matches!(
+        catalog.save_skill(&invalid),
+        Err(CatalogError::Manifest(InvalidManifest::Description))
+    ));
+    assert!(matches!(
+        catalog.record_deployment(999, "codex", "folder", DeploymentState::Enabled),
+        Err(CatalogError::Sql(_))
+    ));
+
+    let first = catalog
+        .save_skill(&manifest(SkillSource::Local("first".into())))
+        .unwrap();
+    let second = catalog
+        .save_skill(&manifest(SkillSource::Local("second".into())))
+        .unwrap();
+    catalog
+        .record_deployment(first, "codex", "folder", DeploymentState::Enabled)
+        .unwrap();
+    assert!(matches!(
+        catalog.record_deployment(second, "codex", "folder", DeploymentState::Disabled),
+        Err(CatalogError::DeploymentConflict)
+    ));
+    assert_eq!(
+        catalog.deployment("codex", "folder").unwrap(),
+        Some((first, DeploymentState::Enabled))
+    );
+}
+
+#[test]
+fn rolls_back_initial_schema_if_a_migration_fails() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("conflict.sqlite3");
+    let existing = Connection::open(&file).unwrap();
+    existing
+        .execute("CREATE TABLE deployments (marker INTEGER)", [])
+        .unwrap();
+    assert!(matches!(
+        SkillCatalog::open(&file),
+        Err(CatalogError::Sql(_))
+    ));
+    let version: i64 = existing
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    let skills_table: i64 = existing
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name = 'skills'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!((version, skills_table), (0, 0));
+}
+
+#[test]
+fn rejects_a_newer_schema_without_changing_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("future.sqlite3");
+    let connection = Connection::open(&file).unwrap();
+    connection
+        .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+        .unwrap();
+    assert!(matches!(
+        SkillCatalog::open(&file),
+        Err(CatalogError::UnsupportedVersion(version)) if version == SCHEMA_VERSION + 1
+    ));
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION + 1);
+}
+
+#[test]
+fn serializes_concurrent_database_initialization() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("shared.sqlite3");
+    let barrier = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for index in 0..4 {
+            let barrier = &barrier;
+            let file = &file;
+            scope.spawn(move || {
+                barrier.wait();
+                let catalog = SkillCatalog::open(file).unwrap();
+                catalog
+                    .set_setting(&format!("worker-{index}"), "ok")
+                    .unwrap();
+            });
+        }
+    });
+    let catalog = SkillCatalog::open(file).unwrap();
+    for index in 0..4 {
+        assert_eq!(
+            catalog
+                .setting(&format!("worker-{index}"))
+                .unwrap()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+}

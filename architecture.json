@@ -56,6 +56,7 @@
         "src-tauri/Cargo.lock",
         "src-tauri/build.rs",
         "src-tauri/tauri.conf.json",
+        "src-tauri/src/lib.rs",
         "src-tauri/src/main.rs",
         "src-tauri/icons/icon.ico",
         "src-tauri/icons/icon.png"
@@ -64,13 +65,16 @@
         "src-tauri/Cargo.toml": "宣告桌面程式與 Tauri 的 Rust 依賴。",
         "src-tauri/build.rs": "在 Cargo 建置時執行 Tauri 建置腳本。",
         "src-tauri/tauri.conf.json": "配置前端載入路徑、預設視窗及內容安全政策。",
+        "src-tauri/src/lib.rs": "匯出原生 Skill 模型與 SQLite 儲存模組供桌面程式與測試使用。",
         "src-tauri/src/main.rs": "啟動 Tauri 桌面視窗。",
         "src-tauri/icons/icon.ico": "提供 Windows 桌面程式建置所需的視窗圖示。",
         "src-tauri/icons/icon.png": "提供其他桌面目標的應用程式圖示。",
         "src-tauri/Cargo.lock": "鎖定桌面應用程式的 Rust 直接與間接依賴版本。"
       },
       "dependsOn": [
-        "shell"
+        "shell",
+        "model",
+        "storage"
       ],
       "statusMode": "auto"
     },
@@ -80,10 +84,12 @@
       "group": "P0 · Skill 資料模型",
       "description": "提供核心、平台和儲存共用的 Skill 資料結構。",
       "files": [
+        "src-tauri/src/domain/mod.rs",
         "src-tauri/src/domain/skill.rs"
       ],
       "fileNotes": {
-        "src-tauri/src/domain/skill.rs": "定義 Skill 中繼資料、來源和部署狀態。"
+        "src-tauri/src/domain/skill.rs": "定義 Skill 中繼資料、來源和部署狀態。",
+        "src-tauri/src/domain/mod.rs": "宣告 Skill 領域模型所在的模組。"
       },
       "dependsOn": [],
       "statusMode": "auto"
@@ -135,14 +141,18 @@
       "group": "P0 · SQLite 與本機儲存",
       "description": "維護本機索引、設定和檔案資料的一致性。",
       "files": [
+        "src-tauri/src/storage/mod.rs",
         "src-tauri/src/storage/sqlite.rs",
         "src-tauri/migrations/0001_initial.sql",
-        "src-tauri/src/storage/files.rs"
+        "src-tauri/src/storage/files.rs",
+        "src-tauri/src/storage/sqlite/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
         "src-tauri/migrations/0001_initial.sql": "定義 SQLite 的初始資料表。",
-        "src-tauri/src/storage/files.rs": "提供工作區內 Skill 檔案的安全讀寫介面。"
+        "src-tauri/src/storage/files.rs": "提供工作區內 Skill 檔案的安全讀寫介面。",
+        "src-tauri/src/storage/mod.rs": "匯出 SQLite Skill 資料庫介面。",
+        "src-tauri/src/storage/sqlite/tests.rs": "使用暫存 SQLite 檔案驗證遷移、重啟持久性與關聯約束。"
       },
       "dependsOn": [
         "model"
@@ -808,6 +818,34 @@
     {
       "from": "tests/github-import.test.mjs",
       "to": "src/features/skills/githubImport.ts"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/domain/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/storage/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/domain/mod.rs",
+      "to": "src-tauri/src/domain/skill.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/mod.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/src/domain/skill.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite/tests.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src-tauri/src/main.rs",
+      "to": "src-tauri/src/lib.rs"
     }
   ]
 }
