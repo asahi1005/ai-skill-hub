@@ -2,4 +2,5 @@
 /dist/
 /dist-offline/
 /src-tauri/target/
+/src-tauri/gen/schemas/
 *.local

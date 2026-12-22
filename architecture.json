@@ -50,7 +50,7 @@
       "id": "desktop",
       "name": "P0 · Tauri 桌面骨架",
       "group": "P0 · Tauri 桌面骨架",
-      "description": "以 Rust 啟動 Tauri 視窗並載入 Vite 前端。",
+      "description": "以 Rust 啟動 Tauri 視窗並載入 Vite 前端，已驗證 Windows 建置、啟動及範例清單顯示。",
       "files": [
         "src-tauri/Cargo.toml",
         "src-tauri/Cargo.lock",
