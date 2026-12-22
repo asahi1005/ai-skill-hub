@@ -76,7 +76,8 @@
         "model",
         "storage",
         "platform",
-        "discovery"
+        "discovery",
+        "github"
       ],
       "statusMode": "auto"
     },
@@ -152,7 +153,8 @@
         "src-tauri/migrations/0001_initial.sql",
         "src-tauri/src/storage/files.rs",
         "src-tauri/src/storage/sqlite/tests.rs",
-        "src-tauri/migrations/0002_skill_packages.sql"
+        "src-tauri/migrations/0002_skill_packages.sql",
+        "src-tauri/migrations/0003_github_provenance.sql"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
@@ -160,7 +162,8 @@
         "src-tauri/src/storage/files.rs": "在使用者明確選取的目錄中建立有大小和路徑限制的唯讀附件快照。",
         "src-tauri/src/storage/mod.rs": "匯出 SQLite Skill 資料庫介面。",
         "src-tauri/src/storage/sqlite/tests.rs": "使用暫存 SQLite 檔案驗證遷移、重啟持久性與關聯約束。",
-        "src-tauri/migrations/0002_skill_packages.sql": "新增保存 Skill 附件與目錄結構的資料表。"
+        "src-tauri/migrations/0002_skill_packages.sql": "新增保存 Skill 附件與目錄結構的資料表。",
+        "src-tauri/migrations/0003_github_provenance.sql": "儲存 GitHub Skill 套件對應的已解析提交識別碼。"
       },
       "dependsOn": [
         "model"
@@ -189,12 +192,18 @@
       "group": "P0 · GitHub 來源",
       "description": "提供 GitHub 匯入與後續版本檢查共用的外部服務介面。",
       "files": [
-        "src-tauri/src/integrations/github.rs"
+        "src-tauri/src/integrations/mod.rs",
+        "src-tauri/src/integrations/github.rs",
+        "src-tauri/src/integrations/github/tests.rs"
       ],
       "fileNotes": {
-        "src-tauri/src/integrations/github.rs": "讀取授權存取的 GitHub Skill 檔案與版本資料。"
+        "src-tauri/src/integrations/github.rs": "從公開 GitHub 專案取得固定提交的 Skill 檔案與附件。",
+        "src-tauri/src/integrations/mod.rs": "匯出 GitHub 套件來源介面。",
+        "src-tauri/src/integrations/github/tests.rs": "用合成回應驗證提交固定、附件完整性與來源限制。"
       },
-      "dependsOn": [],
+      "dependsOn": [
+        "storage"
+      ],
       "statusMode": "auto"
     },
     {
@@ -874,10 +883,6 @@
       "to": "src-tauri/src/core/parser.rs"
     },
     {
-      "from": "src-tauri/src/core/discovery.rs",
-      "to": "src-tauri/src/platform/mod.rs"
-    },
-    {
       "from": "src-tauri/src/core/discovery/tests.rs",
       "to": "src-tauri/src/core/discovery.rs"
     },
@@ -924,6 +929,34 @@
     {
       "from": "src-tauri/src/core/import/tests.rs",
       "to": "src-tauri/src/core/import.rs"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/integrations/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/integrations/mod.rs",
+      "to": "src-tauri/src/integrations/github.rs"
+    },
+    {
+      "from": "src-tauri/src/integrations/github.rs",
+      "to": "src-tauri/src/storage/files.rs"
+    },
+    {
+      "from": "src-tauri/src/integrations/github.rs",
+      "to": "src-tauri/src/domain/skill.rs"
+    },
+    {
+      "from": "src-tauri/src/integrations/github/tests.rs",
+      "to": "src-tauri/src/integrations/github.rs"
+    },
+    {
+      "from": "src-tauri/src/integrations/github/tests.rs",
+      "to": "src-tauri/src/core/import.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0003_github_provenance.sql"
     }
   ]
 }

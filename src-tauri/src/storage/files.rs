@@ -13,9 +13,9 @@ use thiserror::Error;
 
 use crate::domain::skill::MAX_MANIFEST_BYTES;
 
-const MAX_PACKAGE_BYTES: usize = 32 * 1024 * 1024;
-const MAX_ENTRIES: usize = 2048;
-const MAX_DEPTH: usize = 32;
+pub(crate) const MAX_PACKAGE_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_ENTRIES: usize = 2048;
+pub(crate) const MAX_DEPTH: usize = 32;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct PackageEntry {
@@ -171,7 +171,7 @@ fn is_link(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-fn portable_name(name: &str) -> bool {
+pub(crate) fn portable_name(name: &str) -> bool {
     if name.is_empty()
         || name.ends_with([' ', '.'])
         || name

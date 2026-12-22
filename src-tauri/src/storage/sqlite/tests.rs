@@ -26,14 +26,18 @@ fn migration_from_version_one_preserves_existing_skills_and_settings() {
 #[test]
 fn rolls_back_metadata_and_old_attachments_if_replacing_a_package_fails() {
     let catalog = SkillCatalog::open(":memory:").unwrap();
-    let mut skill = manifest(SkillSource::Local("previous/SKILL.md".into()));
+    let mut skill = manifest(SkillSource::GitHub(
+        "https://github.com/example/previous".into(),
+    ));
+    let old_commit = "a".repeat(40);
+    let new_commit = "b".repeat(40);
     let previous = PackageEntry {
         relative_path: "SKILL.md".into(),
         contents: Some(vec![1]),
         executable: false,
     };
     let id = catalog
-        .save_package(&skill, std::slice::from_ref(&previous))
+        .save_package(&skill, std::slice::from_ref(&previous), Some(&old_commit))
         .unwrap();
     let old_skill = skill.clone();
     skill.description = "New description".into();
@@ -43,11 +47,50 @@ fn rolls_back_metadata_and_old_attachments_if_replacing_a_package_fails() {
         executable: false,
     };
     assert!(matches!(
-        catalog.save_package(&skill, &[replacement(), replacement()]),
+        catalog.save_package(&skill, &[replacement(), replacement()], Some(&new_commit)),
+        Err(CatalogError::Sql(_))
+    ));
+    assert!(matches!(
+        catalog.save_package(&skill, &[replacement()], Some("invalid")),
         Err(CatalogError::Sql(_))
     ));
     assert_eq!(catalog.skill(id).unwrap(), Some(old_skill));
     assert_eq!(catalog.package_entries(id).unwrap(), vec![previous]);
+    assert_eq!(catalog.github_package_commit(id).unwrap(), Some(old_commit));
+    assert_eq!(
+        catalog
+            .save_package(&skill, &[replacement()], Some(&new_commit))
+            .unwrap(),
+        id
+    );
+    assert_eq!(catalog.github_package_commit(id).unwrap(), Some(new_commit));
+}
+
+#[test]
+fn migration_from_version_two_preserves_local_attachments() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("version-2.sqlite3");
+    let previous = Connection::open(&file).unwrap();
+    previous.execute_batch(INITIAL_SCHEMA).unwrap();
+    previous.execute_batch(PACKAGE_SCHEMA).unwrap();
+    previous.pragma_update(None, "user_version", 2).unwrap();
+    let skill = manifest(SkillSource::Local("older/SKILL.md".into()));
+    let id = upsert_skill(&previous, &skill).unwrap();
+    previous
+        .execute(
+            "INSERT INTO skill_package_entries VALUES (?1, 'SKILL.md', X'000102', 0)",
+            [id],
+        )
+        .unwrap();
+    drop(previous);
+
+    let catalog = SkillCatalog::open(&file).unwrap();
+    assert_eq!(catalog.skill(id).unwrap(), Some(skill));
+    assert_eq!(
+        catalog.package_entries(id).unwrap()[0].contents,
+        Some(vec![0, 1, 2])
+    );
+    assert_eq!(catalog.github_package_commit(id).unwrap(), None);
 }
 
 fn manifest(source: SkillSource) -> SkillManifest {
