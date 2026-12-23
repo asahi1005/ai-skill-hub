@@ -97,6 +97,7 @@ async function launch(root, index) {
     fill: (selector, value) => run(`(() => { const input = document.querySelector(${JSON.stringify(selector)}); if (!input) throw Error('Input unavailable'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`),
     select: (label, value) => run(`(() => { const select = Array.from(document.querySelectorAll('.target-form label')).find(label => label.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector('select'); if (!select) throw Error('Select unavailable'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`),
     check: (label) => run(`(() => { const checkbox = Array.from(document.querySelectorAll('dialog[open] .sync-platforms label')).find(label => label.textContent.trim() === ${JSON.stringify(label)})?.querySelector('input'); if (!checkbox) throw Error('Checkbox unavailable'); if (!checkbox.checked) checkbox.click(); })()`),
+    chooseSkill: (name) => until(() => run(`(() => { const row = Array.from(document.querySelectorAll('.skill-row')).find(row => row.querySelector('strong')?.textContent === ${JSON.stringify(name)}); if (!row) return false; row.click(); return true })()`), name),
     close: async () => { socket.close(); await stop() },
   }
 }
@@ -202,6 +203,24 @@ try {
   assert.deepEqual(await readFile(join(workspace, '.claude', 'skills', 'desktop-fixture', 'assets', 'data.bin')), Buffer.from([0, 255, 42]))
   console.log('The desktop also installs into the explicitly selected workspace.')
 
+  await writeFile(join(source, 'SKILL.md'), '---\nname: desktop-fixture\ndescription: Revised desktop fixture\n---\n')
+  await writeFile(join(source, 'assets', 'data.bin'), Uint8Array.of(30, 1))
+  await app.click('輸入 Skill 路徑')
+  await app.fill('dialog[open] input', source)
+  await app.click('讀取路徑', 'dialog[open]')
+  await app.waitText('Revised desktop fixture')
+  await app.click('加入匯入庫')
+  await app.waitText('已將 desktop-fixture 存入匯入庫')
+  assert.deepEqual(await readFile(asset), Buffer.from([0, 255, 42]))
+  await app.click('開啟匯入庫')
+  await app.click('查看版本歷史')
+  await app.click('回退此版本', '.version-list')
+  await app.click('確認回退', 'dialog[open]')
+  await app.waitText('已回退匯入庫版本。')
+  await app.waitText('Desktop test fixture')
+  assert.equal(await app.run("document.querySelectorAll('.version-list li').length"), 2)
+  console.log('Desktop preserves both imported versions and rolls the active package back.')
+
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {
     await app.click('從 GitHub 匯入')
@@ -212,9 +231,23 @@ try {
     await app.waitText('存入匯入庫。')
     await app.click('開啟匯入庫')
     await app.waitText('2 個 Skill')
-    assert.equal(await app.run("Array.from(document.querySelectorAll('.skill-row strong')).some(name => name.textContent !== 'desktop-fixture')"), true)
-    console.log('The Windows desktop preview and import were verified against public GitHub.')
+    const remoteName = await app.run("Array.from(document.querySelectorAll('.skill-row strong')).map(name => name.textContent).find(name => name !== 'desktop-fixture')")
+    assert.ok(remoteName)
+    await app.chooseSkill(remoteName)
+    await app.click('檢查 GitHub 更新')
+    await until(() => app.run("document.body.innerText.includes('匯入庫已是 GitHub 來源的目前版本') || document.body.innerText.includes('GitHub 更新預覽')"), 'the GitHub update check', 125_000)
+    if (await app.run("document.body.innerText.includes('GitHub 更新預覽')")) {
+      await app.click('套用到匯入庫')
+      await app.waitText('已套用 GitHub 更新到匯入庫。')
+    }
+    console.log('The Windows desktop preview, import, and update check were verified against public GitHub.')
   }
+} catch (error) {
+  if (app) {
+    const status = await app.run("Array.from(document.querySelectorAll('[role=alert], .issues, .detail')).map(node => node.innerText).filter(Boolean).join('\\n').slice(0, 2000)").catch(() => '')
+    if (status) console.error(status)
+  }
+  throw error
 } finally {
   await app?.close()
   const resolved = await realpath(root)

@@ -11,19 +11,22 @@ use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, Skil
 
 use super::files::PackageEntry;
 
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 const GITHUB_SCHEMA: &str = include_str!("../../migrations/0003_github_provenance.sql");
 const INSTALL_SCHEMA: &str = include_str!("../../migrations/0004_pending_installations.sql");
 const LIFECYCLE_SCHEMA: &str = include_str!("../../migrations/0005_skill_lifecycle.sql");
+const VERSION_SCHEMA: &str = include_str!("../../migrations/0006_package_versions.sql");
 
 mod installations;
 mod lifecycle;
+mod versions;
 pub(crate) use installations::same_deployed_entries;
 pub use installations::InstallationError;
 pub(crate) use lifecycle::LifecycleAction;
 pub use lifecycle::LifecycleError;
+pub(crate) use versions::{UpdateBasis, VersionError, VersionHistory};
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -70,6 +73,9 @@ impl SkillCatalog {
         }
         if version < 5 {
             migration.execute_batch(LIFECYCLE_SCHEMA)?;
+        }
+        if version < 6 {
+            migration.execute_batch(VERSION_SCHEMA)?;
             migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;
@@ -95,31 +101,7 @@ impl SkillCatalog {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let id = upsert_skill(&transaction, skill)?;
-        transaction.execute(
-            "DELETE FROM skill_package_entries WHERE skill_id = ?1",
-            [id],
-        )?;
-        {
-            let mut insert = transaction.prepare(
-                "INSERT INTO skill_package_entries (skill_id, relative_path, contents, executable)
-                 VALUES (?1, ?2, ?3, ?4)",
-            )?;
-            for entry in entries {
-                insert.execute(params![
-                    id,
-                    entry.relative_path,
-                    entry.contents,
-                    entry.executable
-                ])?;
-            }
-        }
-        if let Some(commit) = github_commit {
-            transaction.execute(
-                "INSERT INTO skill_package_github_origins (skill_id, commit_sha) VALUES (?1, ?2)
-                 ON CONFLICT (skill_id) DO UPDATE SET commit_sha = excluded.commit_sha",
-                params![id, commit],
-            )?;
-        }
+        versions::record_version(&transaction, id, skill, entries, github_commit)?;
         transaction.commit()?;
         Ok(id)
     }

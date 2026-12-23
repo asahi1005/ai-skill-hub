@@ -93,6 +93,50 @@ fn migration_from_version_two_preserves_local_attachments() {
     assert_eq!(catalog.github_package_commit(id).unwrap(), None);
 }
 
+#[test]
+fn version_five_packages_are_seeded_as_restorable_versions() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("version-5.sqlite3");
+    let original = Connection::open(&file).unwrap();
+    for schema in [
+        INITIAL_SCHEMA,
+        PACKAGE_SCHEMA,
+        GITHUB_SCHEMA,
+        INSTALL_SCHEMA,
+        LIFECYCLE_SCHEMA,
+    ] {
+        original.execute_batch(schema).unwrap();
+    }
+    original.pragma_update(None, "user_version", 5).unwrap();
+    let skill = manifest(SkillSource::GitHub(
+        "https://github.com/example/skills".into(),
+    ));
+    let id = upsert_skill(&original, &skill).unwrap();
+    original
+        .execute(
+            "INSERT INTO skill_package_entries VALUES (?1, 'SKILL.md', X'01FF', 0)",
+            [id],
+        )
+        .unwrap();
+    original
+        .execute(
+            "INSERT INTO skill_package_github_origins VALUES (?1, ?2)",
+            params![id, "a".repeat(40)],
+        )
+        .unwrap();
+    drop(original);
+
+    let catalog = SkillCatalog::open(file).unwrap();
+    assert_eq!(catalog.skill(id).unwrap(), Some(skill));
+    assert_eq!(
+        catalog.package_entries(id).unwrap()[0].contents,
+        Some(vec![1, 255])
+    );
+    let history = serde_json::to_value(catalog.versions(id).unwrap()).unwrap();
+    assert_eq!(history["activeId"], history["versions"][0]["id"]);
+    assert_eq!(history["versions"][0]["commit"], "a".repeat(40));
+}
+
 fn manifest(source: SkillSource) -> SkillManifest {
     SkillManifest {
         name: "weekly-digest".into(),

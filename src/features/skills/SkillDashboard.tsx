@@ -7,6 +7,7 @@ import { canDetectSkills, scanAfterConsent, scanLocations } from './scanConsent'
 import { canUseImportLibrary, readImportedSkills, saveImportedSkill } from './skillImports'
 import { desktop, desktopError, isDesktop, platformNames, type DesktopSkill } from './client'
 import NativeSkillControls from './NativeSkillControls'
+import NativeVersionControls from './NativeVersionControls'
 
 type Filter = 'all' | 'attention'
 type LibraryView = 'source' | 'examples' | 'imports'
@@ -401,7 +402,20 @@ export default function SkillDashboard() {
                   {selected.commit && <p className="path">GitHub 提交　{selected.commit}</p>}
                   {selected.fileCount !== undefined && <p className="description">{selected.fileCount} 個套件檔案</p>}
                   {detailError && detailError.id === selectedId && <p className="issues" role="alert">{detailError.text}</p>}
-                  {selectedId !== undefined && <NativeSkillControls key={selectedId} skillId={selectedId} />}
+                  {selectedId !== undefined && (
+                    <NativeVersionControls
+                      key={`versions-${selectedId}`}
+                      skillId={selectedId}
+                      canCheckUpdate={selected.path.startsWith('https://github.com/')}
+                      onChanged={() => {
+                        void desktop.skill(selectedId).then(next => {
+                          setDetail(next)
+                          setSkills(items => items.map(skill => skill.catalogId === selectedId ? next : skill))
+                        }, error => setDetailError({ id: selectedId, text: desktopError(error, '無法重新讀取 Skill 詳情。') }))
+                      }}
+                    />
+                  )}
+                  {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}`} skillId={selectedId} />}
                   {selected.issues.length > 0 && (
                     <ul className="issues" aria-label="格式檢查結果">
                       {selected.issues.map(issue => <li key={issue}>{issue}</li>)}

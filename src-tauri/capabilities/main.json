@@ -11,6 +11,10 @@
     "allow-hub-target",
     "allow-hub-manage",
     "allow-hub-sync-preview",
-    "allow-hub-sync-apply"
+    "allow-hub-sync-apply",
+    "allow-hub-version-history",
+    "allow-hub-version-rollback",
+    "allow-hub-update-check",
+    "allow-hub-update-apply"
   ]
 }

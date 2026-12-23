@@ -20,13 +20,15 @@ use crate::{
         },
         parser::parse_skill,
         sync::{apply_sync, preview_sync, SyncPlan, SyncRow},
+        updates::{apply_update, check_update, CheckOutcome, CheckedUpdate},
+        versions::rollback,
     },
     domain::skill::{DeploymentState, SkillManifest, SkillSource},
     integrations::github::{fetch_public_skill, GitHubPackage},
     platform::{
         detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
     },
-    storage::{SkillBackup, SkillCatalog},
+    storage::{SkillBackup, SkillCatalog, VersionHistory},
 };
 
 pub struct DesktopEnvironment {
@@ -74,6 +76,7 @@ pub struct DesktopHub {
     catalog: SkillCatalog,
     github_preview: Mutex<Option<(Uuid, GitHubPackage)>>,
     sync_preview: Mutex<Option<PendingSync>>,
+    checked_update: Mutex<Option<(Uuid, Box<CheckedUpdate>)>>,
 }
 
 impl DesktopHub {
@@ -83,6 +86,7 @@ impl DesktopHub {
             catalog,
             github_preview: Mutex::new(None),
             sync_preview: Mutex::new(None),
+            checked_update: Mutex::new(None),
         }
     }
 
@@ -195,6 +199,114 @@ pub async fn hub_sync_apply(
             .collect::<Result<Vec<_>, _>>()?;
         let targets = apply_sync(&hub.catalog, &pending.plan, &targets).map_err(error_text)?;
         Ok(SyncResult { targets })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct HubVersionHistory {
+    history: VersionHistory,
+}
+
+#[tauri::command]
+pub async fn hub_version_history(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+) -> Result<HubVersionHistory, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        Ok(HubVersionHistory {
+            history: hub.catalog.versions(skill_id).map_err(error_text)?,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_version_rollback(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    active: Option<i64>,
+    version_id: i64,
+) -> Result<HubVersionHistory, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let history = rollback(&hub.catalog, skill_id, active, version_id).map_err(error_text)?;
+        Ok(HubVersionHistory { history })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(
+    tag = "status",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+pub enum UpdateCheck {
+    Current {
+        commit: String,
+    },
+    Available {
+        preview_id: String,
+        current_commit: Option<String>,
+        commit: String,
+        source: String,
+        file_count: usize,
+    },
+}
+
+#[tauri::command]
+pub async fn hub_update_check(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+) -> Result<UpdateCheck, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let result = check_update(&hub.catalog, skill_id).map_err(error_text)?;
+        let mut slot = hub.checked_update.lock().map_err(error_text)?;
+        match result {
+            CheckOutcome::Current(commit) => {
+                *slot = None;
+                Ok(UpdateCheck::Current { commit })
+            }
+            CheckOutcome::Available(update) => {
+                let id = Uuid::new_v4();
+                let response = UpdateCheck::Available {
+                    preview_id: id.to_string(),
+                    current_commit: update.basis.commit.clone(),
+                    commit: update.package.commit.clone(),
+                    source: update.source_text.clone(),
+                    file_count: update
+                        .package
+                        .entries
+                        .iter()
+                        .filter(|entry| entry.contents.is_some())
+                        .count(),
+                };
+                *slot = Some((id, update));
+                Ok(response)
+            }
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_update_apply(
+    hub: State<'_, Arc<DesktopHub>>,
+    preview_id: String,
+) -> Result<HubVersionHistory, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let id = Uuid::parse_str(&preview_id).map_err(error_text)?;
+        let mut slot = hub.checked_update.lock().map_err(error_text)?;
+        let (_, update) = slot
+            .as_ref()
+            .filter(|(preview, _)| *preview == id)
+            .ok_or("預覽已過期，請重新檢查 GitHub 更新。")?;
+        apply_update(&hub.catalog, update).map_err(error_text)?;
+        let skill_id = update.skill_id;
+        *slot = None;
+        Ok(HubVersionHistory {
+            history: hub.catalog.versions(skill_id).map_err(error_text)?,
+        })
     })
     .await
 }

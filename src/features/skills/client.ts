@@ -49,6 +49,15 @@ export interface SyncPreview {
   targets: SyncTarget[]
 }
 
+export interface VersionHistory {
+  activeId: number | null
+  versions: { id: number; commit: string | null; createdAt: number; fileCount: number }[]
+}
+
+export type UpdateCheck =
+  | { status: 'current'; commit: string }
+  | { status: 'available'; previewId: string; currentCommit: string | null; commit: string; source: string; fileCount: number }
+
 export function desktopError(error: unknown, fallback: string): string {
   return typeof error === 'string' && error ? error : fallback
 }
@@ -76,4 +85,9 @@ export const desktop = {
   manage: (skillId: number, target: TargetRequest, request: ManageRequest) => invoke<TargetView>('hub_manage', { skillId, target, request }),
   previewSync: (skillId: number, request: SyncRequest) => invoke<SyncPreview>('hub_sync_preview', { skillId, request }),
   applySync: async (previewId: string) => (await invoke<{ targets: SyncTarget[] }>('hub_sync_apply', { previewId })).targets,
+  history: async (skillId: number) => (await invoke<{ history: VersionHistory }>('hub_version_history', { skillId })).history,
+  rollback: async (skillId: number, active: number | null, versionId: number) =>
+    (await invoke<{ history: VersionHistory }>('hub_version_rollback', { skillId, active, versionId })).history,
+  checkUpdate: (skillId: number) => invoke<UpdateCheck>('hub_update_check', { skillId }),
+  applyUpdate: async (previewId: string) => (await invoke<{ history: VersionHistory }>('hub_update_apply', { previewId })).history,
 }

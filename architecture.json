@@ -160,7 +160,9 @@
         "src-tauri/src/storage/install_files.rs",
         "src-tauri/src/storage/sqlite/installations.rs",
         "src-tauri/migrations/0005_skill_lifecycle.sql",
-        "src-tauri/src/storage/sqlite/lifecycle.rs"
+        "src-tauri/src/storage/sqlite/lifecycle.rs",
+        "src-tauri/migrations/0006_package_versions.sql",
+        "src-tauri/src/storage/sqlite/versions.rs"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
@@ -174,7 +176,9 @@
         "src-tauri/src/storage/install_files.rs": "驗證附件、準備暫存資料夾，並以不覆蓋的方式移入目標。",
         "src-tauri/src/storage/sqlite/installations.rs": "協調安裝進度、磁碟復原與 SQLite 部署紀錄。",
         "src-tauri/migrations/0005_skill_lifecycle.sql": "儲存部署識別碼、備份索引與等待完成的狀態轉移。",
-        "src-tauri/src/storage/sqlite/lifecycle.rs": "協調安裝後的檔案移動與 SQLite 部署及備份紀錄。"
+        "src-tauri/src/storage/sqlite/lifecycle.rs": "協調安裝後的檔案移動與 SQLite 部署及備份紀錄。",
+        "src-tauri/migrations/0006_package_versions.sql": "保存 Skill 完整套件版本、附件及目前選用版本。",
+        "src-tauri/src/storage/sqlite/versions.rs": "以交易保存套件歷史並切換選用版本。"
       },
       "dependsOn": [
         "model"
@@ -359,14 +363,16 @@
         "src/features/skills/client.ts",
         "src/features/skills/NativeSkillControls.tsx",
         "e2e/desktop.mjs",
-        "src/features/skills/NativeSyncControls.tsx"
+        "src/features/skills/NativeSyncControls.tsx",
+        "src/features/skills/NativeVersionControls.tsx"
       ],
       "fileNotes": {
         "src/features/skills/SkillDashboard.tsx": "顯示 Skill 清單及平台狀態。",
         "src/features/skills/client.ts": "定義 React 和 Tauri 之間的型別及呼叫。",
         "src/features/skills/NativeSkillControls.tsx": "選擇安裝目標，執行部署管理及備份還原。",
         "e2e/desktop.mjs": "以隔離目錄驗證 Windows 桌面介面到 SQLite 與安裝檔案的完整流程。",
-        "src/features/skills/NativeSyncControls.tsx": "預覽所選平台的同步結果及確認安裝。"
+        "src/features/skills/NativeSyncControls.tsx": "預覽所選平台的同步結果及確認安裝。",
+        "src/features/skills/NativeVersionControls.tsx": "顯示匯入庫版本、GitHub 更新預覽與回退操作。"
       },
       "dependsOn": [
         "dashboard-ipc",
@@ -385,13 +391,15 @@
         "src-tauri/src/core/sync.rs",
         "src-tauri/src/core/updates.rs",
         "src-tauri/src/core/versions.rs",
-        "src-tauri/src/core/sync/tests.rs"
+        "src-tauri/src/core/sync/tests.rs",
+        "src-tauri/src/core/versions/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/core/sync.rs": "預覽與同步已匯入的套件至多個平台，辨識本機差異。",
-        "src-tauri/src/core/updates.rs": "比對本機與 GitHub 的版本資訊。",
-        "src-tauri/src/core/versions.rs": "保存版本歷史並提供版本回退。",
-        "src-tauri/src/core/sync/tests.rs": "使用隔離目錄驗證多平台同步、相同版本辨識及部署衝突。"
+        "src-tauri/src/core/updates.rs": "比對 GitHub 提交並準備經確認的完整套件更新。",
+        "src-tauri/src/core/versions.rs": "提供匯入庫的版本查詢與回退。",
+        "src-tauri/src/core/sync/tests.rs": "使用隔離目錄驗證多平台同步、相同版本辨識及部署衝突。",
+        "src-tauri/src/core/versions/tests.rs": "驗證版本遷移、附件回退、來源更新與並行保護。"
       },
       "dependsOn": [
         "deployment",
@@ -1116,6 +1124,58 @@
     },
     {
       "from": "src/features/skills/NativeSyncControls.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0006_package_versions.sql"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/src/storage/sqlite/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/updates.rs"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/core/versions.rs",
+      "to": "src-tauri/src/storage/sqlite/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/core/versions/tests.rs",
+      "to": "src-tauri/src/core/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/core/versions/tests.rs",
+      "to": "src-tauri/src/core/updates.rs"
+    },
+    {
+      "from": "src-tauri/src/core/updates.rs",
+      "to": "src-tauri/src/core/import.rs"
+    },
+    {
+      "from": "src-tauri/src/core/updates.rs",
+      "to": "src-tauri/src/storage/sqlite/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/updates.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/versions.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/NativeVersionControls.tsx"
+    },
+    {
+      "from": "src/features/skills/NativeVersionControls.tsx",
       "to": "src/features/skills/client.ts"
     }
   ]

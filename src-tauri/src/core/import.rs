@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use super::parser::{parse_skill, ParseError};
 use crate::{
-    domain::skill::SkillSource,
+    domain::skill::{SkillManifest, SkillSource},
     integrations::github::{fetch_public_skill, GitHubError, GitHubPackage},
     storage::{files::snapshot, CatalogError, PackageEntry, PackageError, SkillCatalog},
 };
@@ -70,6 +70,15 @@ fn save_imported_package(
     entries: &[PackageEntry],
     github_commit: Option<&str>,
 ) -> Result<i64, ImportError> {
+    let (manifest, _) = parse_package(source, directory_name, entries)?;
+    Ok(catalog.save_package(&manifest, entries, github_commit)?)
+}
+
+pub(crate) fn parse_package<'a>(
+    source: SkillSource,
+    directory_name: Option<&str>,
+    entries: &'a [PackageEntry],
+) -> Result<(SkillManifest, &'a str), ImportError> {
     let contents = entries
         .iter()
         .find(|entry| entry.relative_path == "SKILL.md")
@@ -77,7 +86,7 @@ fn save_imported_package(
         .ok_or(PackageError::MissingManifest)?;
     let text = std::str::from_utf8(contents).map_err(|_| ImportError::InvalidUtf8)?;
     let manifest = parse_skill(text, source, directory_name)?;
-    Ok(catalog.save_package(&manifest, entries, github_commit)?)
+    Ok((manifest, text))
 }
 
 #[cfg(test)]
