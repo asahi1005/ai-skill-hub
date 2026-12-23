@@ -17,7 +17,7 @@ pub fn install_skill(
 ) -> Result<PathBuf, InstallationError> {
     let skill = selected_skill(catalog, skill_id, target.platform)?;
     let root = InstallRoot::open(target.base, target.relative_root)?;
-    catalog.install_package(skill_id, &skill, target.platform.key(), &root)
+    catalog.install_package(skill_id, &skill, target.platform.key(), &root, None)
 }
 
 pub(super) fn selected_skill(
@@ -28,6 +28,14 @@ pub(super) fn selected_skill(
     let skill = catalog
         .skill(skill_id)?
         .ok_or(InstallationError::MissingSkill)?;
+    validate_target_skill(&skill, platform)?;
+    Ok(skill)
+}
+
+pub(super) fn validate_target_skill(
+    skill: &SkillManifest,
+    platform: Platform,
+) -> Result<(), InstallationError> {
     skill
         .validate()
         .map_err(InstallationError::InvalidManifest)?;
@@ -37,7 +45,7 @@ pub(super) fn selected_skill(
     {
         return Err(InstallationError::InvalidName);
     }
-    Ok(skill)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -8,10 +8,14 @@ use thiserror::Error;
 
 use crate::{
     domain::skill::{DeploymentState, InvalidManifest, SkillManifest},
-    storage::{install_files::InstallRoot, PackageError},
+    storage::{
+        files::snapshot_entries,
+        install_files::{InstallRoot, SkillSlot},
+        PackageEntry, PackageError,
+    },
 };
 
-use super::{read_package_entries, write_deployment, CatalogError, SkillCatalog};
+use super::{read_package_entries, read_skill, write_deployment, CatalogError, SkillCatalog};
 
 #[derive(Debug, Error)]
 pub enum InstallationError {
@@ -29,6 +33,8 @@ pub enum InstallationError {
     RecoveryRequired(PathBuf),
     #[error("a Skill management operation is pending for {0}; retry it before installing")]
     OperationPending(PathBuf),
+    #[error("the imported package changed; preview synchronization again")]
+    PackageChanged,
     #[error(transparent)]
     Package(#[from] PackageError),
     #[error(transparent)]
@@ -57,6 +63,7 @@ impl SkillCatalog {
         skill: &SkillManifest,
         platform: &str,
         root: &InstallRoot,
+        approved_entries: Option<&[PackageEntry]>,
     ) -> Result<PathBuf, InstallationError> {
         let name = &skill.name;
         let target = root.path.join(name);
@@ -66,6 +73,13 @@ impl SkillCatalog {
         // its identity before moving it. Both interruption points are retryable.
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(expected) = approved_entries {
+            if read_skill(&transaction, id)?.as_ref() != Some(skill)
+                || read_package_entries(&transaction, id)? != expected
+            {
+                return Err(InstallationError::PackageChanged);
+            }
+        }
         if super::lifecycle::has_pending_move(&transaction, location)? {
             return Err(InstallationError::OperationPending(target));
         }
@@ -97,8 +111,13 @@ impl SkillCatalog {
             if root.occupied(name)? {
                 return Err(InstallationError::DestinationOccupied(target));
             }
-            let entries = read_package_entries(&transaction, id)?;
-            let directory_id = root.stage(&pending.stage_name, &entries)?;
+            let directory_id = match approved_entries {
+                Some(entries) => root.stage(&pending.stage_name, entries)?,
+                None => root.stage(
+                    &pending.stage_name,
+                    &read_package_entries(&transaction, id)?,
+                )?,
+            };
             transaction.execute(
                 "UPDATE pending_installations SET directory_id = ?1 WHERE location = ?2",
                 params![directory_id, location],
@@ -118,6 +137,17 @@ impl SkillCatalog {
             .as_deref()
             .ok_or_else(|| InstallationError::RecoveryRequired(target.clone()))?;
         let staged_id = root.staging_identity(&pending.stage_name)?;
+        if let Some(expected) = approved_entries {
+            let slot = if staged_id.is_some() {
+                SkillSlot::Stage(pending.stage_name.clone())
+            } else {
+                SkillSlot::Live
+            };
+            let actual = snapshot_entries(&root.open_slot(name, &slot)?, false)?;
+            if !same_deployed_entries(&actual, expected) {
+                return Err(InstallationError::PackageChanged);
+            }
+        }
         if root.occupied(name)? {
             // A successful move consumes the staged directory and keeps its file identity.
             if staged_id.is_some()
@@ -159,6 +189,26 @@ impl SkillCatalog {
         transaction.commit()?;
         Ok(target)
     }
+
+    pub(crate) fn pending_installation_at(
+        &self,
+        location: &str,
+    ) -> Result<Option<(i64, String)>, CatalogError> {
+        let connection = self.lock()?;
+        Ok(
+            read_pending(&connection, location)?
+                .map(|pending| (pending.skill_id, pending.platform)),
+        )
+    }
+}
+
+pub(crate) fn same_deployed_entries(actual: &[PackageEntry], expected: &[PackageEntry]) -> bool {
+    actual.len() == expected.len()
+        && actual.iter().zip(expected).all(|(actual, expected)| {
+            actual.relative_path == expected.relative_path
+                && actual.contents == expected.contents
+                && (!cfg!(unix) || actual.executable == expected.executable)
+        })
 }
 
 impl PendingInstall {

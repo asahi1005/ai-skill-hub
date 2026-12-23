@@ -20,6 +20,7 @@ const LIFECYCLE_SCHEMA: &str = include_str!("../../migrations/0005_skill_lifecyc
 
 mod installations;
 mod lifecycle;
+pub(crate) use installations::same_deployed_entries;
 pub use installations::InstallationError;
 pub(crate) use lifecycle::LifecycleAction;
 pub use lifecycle::LifecycleError;
@@ -140,37 +141,22 @@ impl SkillCatalog {
     }
 
     pub fn skill(&self, id: i64) -> Result<Option<SkillManifest>, CatalogError> {
-        let entry = self
-            .lock()?
-            .query_row(
-                "SELECT name, description, compatibility, source_kind, source_location
-                 FROM skills WHERE id = ?1",
-                [id],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get(4)?,
-                    ))
-                },
-            )
-            .optional()?;
-        let Some((name, description, compatibility, kind, location)) = entry else {
+        let connection = self.lock()?;
+        read_skill(&connection, id)
+    }
+
+    pub(crate) fn sync_package(
+        &self,
+        id: i64,
+    ) -> Result<Option<(SkillManifest, Vec<PackageEntry>)>, CatalogError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let Some(manifest) = read_skill(&transaction, id)? else {
             return Ok(None);
         };
-        let source = match kind.as_str() {
-            "local" => SkillSource::Local(location),
-            "github" => SkillSource::GitHub(location),
-            _ => return Err(CatalogError::InvalidStoredValue("source kind")),
-        };
-        Ok(Some(SkillManifest {
-            name,
-            description,
-            compatibility,
-            source,
-        }))
+        let entries = read_package_entries(&transaction, id)?;
+        transaction.commit()?;
+        Ok(Some((manifest, entries)))
     }
 
     pub(crate) fn list_skills(&self) -> Result<Vec<(i64, SkillManifest)>, CatalogError> {
@@ -271,6 +257,39 @@ impl SkillCatalog {
             .lock()
             .map_err(|_| CatalogError::Unavailable)
     }
+}
+
+fn read_skill(connection: &Connection, id: i64) -> Result<Option<SkillManifest>, CatalogError> {
+    let entry = connection
+        .query_row(
+            "SELECT name, description, compatibility, source_kind, source_location
+             FROM skills WHERE id = ?1",
+            [id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((name, description, compatibility, kind, location)) = entry else {
+        return Ok(None);
+    };
+    let source = match kind.as_str() {
+        "local" => SkillSource::Local(location),
+        "github" => SkillSource::GitHub(location),
+        _ => return Err(CatalogError::InvalidStoredValue("source kind")),
+    };
+    Ok(Some(SkillManifest {
+        name,
+        description,
+        compatibility,
+        source,
+    }))
 }
 
 fn read_package_entries(connection: &Connection, id: i64) -> rusqlite::Result<Vec<PackageEntry>> {

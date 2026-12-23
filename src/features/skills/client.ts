@@ -35,6 +35,20 @@ export type ManageRequest =
   | { kind: 'install' | 'enable' | 'disable' | 'backup' | 'uninstall' }
   | { kind: 'restore'; backup: string }
 
+export type SyncRequest = Pick<TargetRequest, 'scope' | 'workspace'> & { platforms: Platform[] }
+
+export interface SyncTarget {
+  platform: Platform
+  path: string
+  status: 'ready' | 'current' | 'disabled' | 'conflict' | 'blocked' | 'installed'
+  detail: string | null
+}
+
+export interface SyncPreview {
+  previewId: string
+  targets: SyncTarget[]
+}
+
 export function desktopError(error: unknown, fallback: string): string {
   return typeof error === 'string' && error ? error : fallback
 }
@@ -60,4 +74,6 @@ export const desktop = {
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
   target: (skillId: number, target: TargetRequest) => invoke<TargetView>('hub_target', { skillId, target }),
   manage: (skillId: number, target: TargetRequest, request: ManageRequest) => invoke<TargetView>('hub_manage', { skillId, target, request }),
+  previewSync: (skillId: number, request: SyncRequest) => invoke<SyncPreview>('hub_sync_preview', { skillId, request }),
+  applySync: async (previewId: string) => (await invoke<{ targets: SyncTarget[] }>('hub_sync_apply', { previewId })).targets,
 }

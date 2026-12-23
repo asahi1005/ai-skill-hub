@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { desktop, desktopError, platformNames } from './client'
 import type { ManageRequest, Platform, TargetRequest, TargetView } from './client'
+import NativeSyncControls from './NativeSyncControls'
 
 const actions = {
   install: '安裝',
@@ -87,6 +88,11 @@ export default function NativeSkillControls({ skillId }: { skillId: number }) {
         )}
         <button type="submit" className="button outline" disabled={busy}>查看目標</button>
       </form>
+      <div className="sync-launcher">
+        <NativeSyncControls skillId={skillId} scope={scope} workspace={workspace} disabled={busy} onSynced={() => {
+          if (target) void desktop.target(skillId, target.request).then(view => setTarget({ ...target, view }), error => setError(desktopError(error, '無法更新部署狀態。')))
+        }} />
+      </div>
       {busy && <p role="status">處理中…</p>}
       {error && <p className="issues" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}

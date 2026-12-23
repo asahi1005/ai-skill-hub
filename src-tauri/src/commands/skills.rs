@@ -19,6 +19,7 @@ use crate::{
             uninstall_skill,
         },
         parser::parse_skill,
+        sync::{apply_sync, preview_sync, SyncPlan, SyncRow},
     },
     domain::skill::{DeploymentState, SkillManifest, SkillSource},
     integrations::github::{fetch_public_skill, GitHubPackage},
@@ -72,6 +73,7 @@ pub struct DesktopHub {
     environment: DesktopEnvironment,
     catalog: SkillCatalog,
     github_preview: Mutex<Option<(Uuid, GitHubPackage)>>,
+    sync_preview: Mutex<Option<PendingSync>>,
 }
 
 impl DesktopHub {
@@ -80,6 +82,7 @@ impl DesktopHub {
             environment,
             catalog,
             github_preview: Mutex::new(None),
+            sync_preview: Mutex::new(None),
         }
     }
 
@@ -109,6 +112,91 @@ impl DesktopHub {
         )
         .ok_or_else(|| "無法解析所選的安裝位置。".to_owned())
     }
+}
+
+struct PendingSync {
+    id: Uuid,
+    requests: Vec<TargetRequest>,
+    plan: SyncPlan,
+}
+
+#[derive(Deserialize)]
+pub struct SyncRequest {
+    platforms: Vec<Platform>,
+    scope: Scope,
+    workspace: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncPreview {
+    preview_id: String,
+    targets: Vec<SyncRow>,
+}
+
+#[derive(Serialize)]
+pub struct SyncResult {
+    targets: Vec<SyncRow>,
+}
+
+#[tauri::command]
+pub async fn hub_sync_preview(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    request: SyncRequest,
+) -> Result<SyncPreview, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        if !(2..=3).contains(&request.platforms.len()) {
+            return Err("請選擇至少兩個不同的平台。".into());
+        }
+        let requests = request
+            .platforms
+            .into_iter()
+            .map(|platform| TargetRequest {
+                platform,
+                scope: request.scope,
+                workspace: request.workspace.clone(),
+            })
+            .collect::<Vec<_>>();
+        let targets = requests
+            .iter()
+            .map(|request| hub.target(request))
+            .collect::<Result<Vec<_>, _>>()?;
+        let plan = preview_sync(&hub.catalog, skill_id, &targets).map_err(error_text)?;
+        let id = Uuid::new_v4();
+        let response = SyncPreview {
+            preview_id: id.to_string(),
+            targets: plan.rows.clone(),
+        };
+        *hub.sync_preview.lock().map_err(error_text)? = Some(PendingSync { id, requests, plan });
+        Ok(response)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_sync_apply(
+    hub: State<'_, Arc<DesktopHub>>,
+    preview_id: String,
+) -> Result<SyncResult, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let id = Uuid::parse_str(&preview_id).map_err(error_text)?;
+        let pending = {
+            let mut preview = hub.sync_preview.lock().map_err(error_text)?;
+            if !preview.as_ref().is_some_and(|preview| preview.id == id) {
+                return Err("預覽已過期，請重新預覽同步目標。".into());
+            }
+            preview.take().ok_or("預覽已過期。")?
+        };
+        let targets = pending
+            .requests
+            .iter()
+            .map(|request| hub.target(request))
+            .collect::<Result<Vec<_>, _>>()?;
+        let targets = apply_sync(&hub.catalog, &pending.plan, &targets).map_err(error_text)?;
+        Ok(SyncResult { targets })
+    })
+    .await
 }
 
 async fn on_worker<T: Send + 'static>(

@@ -9,6 +9,8 @@
     "allow-hub-library",
     "allow-hub-skill",
     "allow-hub-target",
-    "allow-hub-manage"
+    "allow-hub-manage",
+    "allow-hub-sync-preview",
+    "allow-hub-sync-apply"
   ]
 }

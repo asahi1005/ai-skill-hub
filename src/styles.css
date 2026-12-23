@@ -118,6 +118,13 @@ button:disabled { cursor: wait; opacity: .65; }
 .backup-list { list-style: none; padding: 0; margin: 14px 0 0; }
 .backup-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .82rem; }
 .backup-list time, .backup-list .path { display: block; margin-top: 2px; }
+.sync-launcher { margin-top: 10px; }
+.sync-platforms { display: flex; flex-wrap: wrap; gap: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.sync-platforms label { display: inline-flex; align-items: center; gap: 5px; }
+.sync-results { display: grid; gap: 8px; list-style: none; padding: 0; }
+.sync-results li { padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.sync-results li .status { margin-inline-start: 8px; }
+.sync-results li p { margin: 5px 0 0; }
 .scan-locations { background: #f2f5f0; display: grid; gap: 10px; border-radius: 8px; padding: 12px 14px; }
 .scan-locations dt { font-weight: 650; }
 .scan-locations dd { margin: 2px 0 0; color: var(--ink-muted); overflow-wrap: anywhere; font-size: .86rem; }

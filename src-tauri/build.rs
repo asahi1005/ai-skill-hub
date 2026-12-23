@@ -9,6 +9,8 @@ fn main() {
             "hub_skill",
             "hub_target",
             "hub_manage",
+            "hub_sync_preview",
+            "hub_sync_apply",
         ]),
     ))
     .expect("failed to build the desktop command permissions");

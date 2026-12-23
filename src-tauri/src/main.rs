@@ -16,6 +16,8 @@ fn main() {
             hub_skill,
             hub_target,
             hub_manage,
+            hub_sync_preview,
+            hub_sync_apply,
         ])
         .setup(|app| {
             let environment = DesktopEnvironment::new(app.path().home_dir()?);

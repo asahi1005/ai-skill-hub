@@ -96,6 +96,7 @@ async function launch(root, index) {
     click: (label, area) => until(() => run(`(() => { const btn = ${button(label, area)}; if (!btn) return false; btn.click(); return true })()`), label),
     fill: (selector, value) => run(`(() => { const input = document.querySelector(${JSON.stringify(selector)}); if (!input) throw Error('Input unavailable'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`),
     select: (label, value) => run(`(() => { const select = Array.from(document.querySelectorAll('.target-form label')).find(label => label.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector('select'); if (!select) throw Error('Select unavailable'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`),
+    check: (label) => run(`(() => { const checkbox = Array.from(document.querySelectorAll('dialog[open] .sync-platforms label')).find(label => label.textContent.trim() === ${JSON.stringify(label)})?.querySelector('input'); if (!checkbox) throw Error('Checkbox unavailable'); if (!checkbox.checked) checkbox.click(); })()`),
     close: async () => { socket.close(); await stop() },
   }
 }
@@ -170,6 +171,23 @@ try {
   await app.waitText('已啟用')
   await app.waitText('解除安裝備份')
   console.log('The native catalog and deployment survive a desktop restart.')
+
+  await app.click('跨平台同步')
+  for (const platform of ['Codex', 'Claude Code', 'Gemini CLI']) await app.check(platform)
+  await app.click('預覽同步', 'dialog[open]')
+  await app.waitText('同步預覽')
+  await app.waitText('已同步')
+  await app.waitText('準備安裝')
+  const claudeAsset = join(root, '.claude', 'skills', 'desktop-fixture', 'assets', 'data.bin')
+  const geminiAsset = join(root, '.gemini', 'skills', 'desktop-fixture', 'assets', 'data.bin')
+  await assert.rejects(readFile(claudeAsset), { code: 'ENOENT' })
+  await assert.rejects(readFile(geminiAsset), { code: 'ENOENT' })
+  await app.click('同步所選平台', 'dialog[open]')
+  await app.waitText('同步結果')
+  assert.deepEqual(await readFile(claudeAsset), Buffer.from([0, 255, 42]))
+  assert.deepEqual(await readFile(geminiAsset), Buffer.from([0, 255, 42]))
+  await app.click('關閉', 'dialog[open]')
+  console.log('Desktop previews and synchronizes the package to multiple selected platforms.')
 
   const workspace = join(root, 'workspace')
   await mkdir(workspace)
