@@ -1,0 +1,481 @@
+use std::{
+    collections::BTreeSet,
+    env,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use uuid::Uuid;
+
+use crate::{
+    core::{
+        discovery::{discover_skill_file, discover_skills, DiscoveryReport},
+        import::{import_local_folder, save_github_package},
+        installation::install_skill,
+        lifecycle::{
+            create_skill_backup, list_skill_backups, restore_skill_backup, set_skill_enabled,
+            uninstall_skill,
+        },
+        parser::parse_skill,
+    },
+    domain::skill::{DeploymentState, SkillManifest, SkillSource},
+    integrations::github::{fetch_public_skill, GitHubPackage},
+    platform::{
+        detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
+    },
+    storage::{SkillBackup, SkillCatalog},
+};
+
+pub struct DesktopEnvironment {
+    home: PathBuf,
+    codex_home: Option<PathBuf>,
+    #[cfg(debug_assertions)]
+    test_root: Option<PathBuf>,
+}
+
+impl DesktopEnvironment {
+    pub fn new(home: PathBuf) -> Self {
+        #[cfg(debug_assertions)]
+        let test_root = env::var_os("SKILL_HUB_TEST_ROOT")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute() && path.is_dir());
+        #[cfg(debug_assertions)]
+        if let Some(root) = test_root.as_ref() {
+            return Self {
+                home: root.clone(),
+                codex_home: None,
+                test_root,
+            };
+        }
+        Self {
+            home,
+            codex_home: env::var_os("CODEX_HOME")
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute()),
+            #[cfg(debug_assertions)]
+            test_root,
+        }
+    }
+
+    pub fn catalog_directory(&self, app_data: PathBuf) -> PathBuf {
+        #[cfg(debug_assertions)]
+        if let Some(root) = &self.test_root {
+            return root.join("catalog");
+        }
+        app_data.join("catalog")
+    }
+}
+
+pub struct DesktopHub {
+    environment: DesktopEnvironment,
+    catalog: SkillCatalog,
+    github_preview: Mutex<Option<(Uuid, GitHubPackage)>>,
+}
+
+impl DesktopHub {
+    pub fn new(environment: DesktopEnvironment, catalog: SkillCatalog) -> Self {
+        Self {
+            environment,
+            catalog,
+            github_preview: Mutex::new(None),
+        }
+    }
+
+    fn known_roots(&self) -> Vec<SkillRoot> {
+        skill_roots(
+            &self.environment.home,
+            None,
+            self.environment.codex_home.as_deref(),
+        )
+    }
+
+    fn target<'a>(&'a self, request: &'a TargetRequest) -> Result<InstallationTarget<'a>, String> {
+        let workspace = request.workspace.as_deref().map(Path::new);
+        if request.scope == Scope::Workspace
+            && !workspace.is_some_and(|path| path.is_absolute() && path.is_dir())
+        {
+            return Err("請輸入已存在的工作區資料夾絕對路徑。".into());
+        }
+        InstallationTarget::select(
+            SkillOwner {
+                platform: request.platform,
+                scope: request.scope,
+            },
+            &self.environment.home,
+            workspace,
+            self.environment.codex_home.as_deref(),
+        )
+        .ok_or_else(|| "無法解析所選的安裝位置。".to_owned())
+    }
+}
+
+async fn on_worker<T: Send + 'static>(
+    hub: Arc<DesktopHub>,
+    operation: impl FnOnce(&DesktopHub) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || operation(&hub))
+        .await
+        .map_err(error_text)?
+}
+
+fn error_text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[derive(Serialize)]
+pub struct ScanLocation {
+    path: PathBuf,
+    platforms: BTreeSet<Platform>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillView {
+    name: String,
+    description: String,
+    compatibility: String,
+    path: String,
+    source: String,
+    issues: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    platforms: BTreeSet<Platform>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_folder: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    catalog_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    commit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_count: Option<u32>,
+}
+
+impl SkillView {
+    fn new(manifest: SkillManifest) -> Self {
+        let (SkillSource::Local(path) | SkillSource::GitHub(path)) = manifest.source;
+        Self {
+            name: manifest.name,
+            description: manifest.description,
+            compatibility: manifest.compatibility.unwrap_or_default(),
+            path,
+            source: String::new(),
+            issues: Vec::new(),
+            platforms: BTreeSet::new(),
+            local_folder: None,
+            catalog_id: None,
+            preview_id: None,
+            commit: None,
+            file_count: None,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ScanResponse {
+    skills: Vec<SkillView>,
+    notices: Vec<String>,
+    detected: Vec<Platform>,
+}
+
+#[tauri::command]
+pub fn hub_locations(hub: State<'_, Arc<DesktopHub>>) -> Vec<ScanLocation> {
+    hub.known_roots()
+        .into_iter()
+        .map(|root| ScanLocation {
+            path: root.path,
+            platforms: root
+                .owners
+                .into_iter()
+                .map(|owner| owner.platform)
+                .collect(),
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn hub_scan(
+    hub: State<'_, Arc<DesktopHub>>,
+    path: Option<String>,
+) -> Result<ScanResponse, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let report = if let Some(path) = &path {
+            let selected = Path::new(path);
+            if !selected.is_absolute() {
+                return Err("請輸入資料夾或 SKILL.md 的絕對路徑。".into());
+            }
+            if selected.file_name().is_some_and(|name| name == "SKILL.md") {
+                DiscoveryReport {
+                    skills: discover_skill_file(selected)
+                        .map_err(error_text)?
+                        .into_iter()
+                        .collect(),
+                    issues: Vec::new(),
+                }
+            } else {
+                if !selected.is_dir() {
+                    return Err("找不到所選的資料夾。".into());
+                }
+                discover_skills(&[SkillRoot {
+                    path: selected.to_path_buf(),
+                    owners: BTreeSet::new(),
+                }])
+            }
+        } else {
+            discover_skills(&hub.known_roots())
+        };
+        let skills = report
+            .skills
+            .into_iter()
+            .map(|skill| {
+                let mut view = SkillView::new(skill.manifest);
+                view.source = skill.source_text;
+                view.platforms = skill
+                    .owners
+                    .into_iter()
+                    .map(|owner| owner.platform)
+                    .collect();
+                view.local_folder = skill.path.parent().map(Path::to_path_buf);
+                view
+            })
+            .collect();
+        let detected = if path.is_none() {
+            let paths = env::var_os("PATH")
+                .map(|value| env::split_paths(&value).collect::<Vec<_>>())
+                .unwrap_or_default();
+            detect_on_path(&paths)
+                .into_iter()
+                .map(|tool| tool.platform)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(ScanResponse {
+            skills,
+            notices: report
+                .issues
+                .into_iter()
+                .map(|issue| format!("{}　{}", issue.path.display(), issue.error))
+                .collect(),
+            detected,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_github_preview(
+    hub: State<'_, Arc<DesktopHub>>,
+    url: String,
+) -> Result<SkillView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let package = fetch_public_skill(&url).map_err(error_text)?;
+        let bytes = package
+            .entries
+            .iter()
+            .find(|entry| entry.relative_path == "SKILL.md")
+            .and_then(|entry| entry.contents.as_deref())
+            .ok_or("找不到 SKILL.md。")?;
+        let text = std::str::from_utf8(bytes).map_err(error_text)?;
+        let manifest = parse_skill(
+            text,
+            SkillSource::GitHub(package.source_url.clone()),
+            package.directory_name.as_deref(),
+        )
+        .map_err(error_text)?;
+        let mut view = SkillView::new(manifest);
+        let id = Uuid::new_v4();
+        view.source = text.to_owned();
+        view.commit = Some(package.commit.clone());
+        view.file_count = Some(
+            package
+                .entries
+                .iter()
+                .filter(|entry| entry.contents.is_some())
+                .count() as u32,
+        );
+        view.preview_id = Some(id.to_string());
+        *hub.github_preview.lock().map_err(error_text)? = Some((id, package));
+        Ok(view)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ImportRequest {
+    Local { folder: PathBuf },
+    Github { preview: String },
+}
+
+#[tauri::command]
+pub async fn hub_import(
+    hub: State<'_, Arc<DesktopHub>>,
+    request: ImportRequest,
+) -> Result<i64, String> {
+    on_worker(hub.inner().clone(), move |hub| match request {
+        ImportRequest::Local { folder } => {
+            import_local_folder(&hub.catalog, &folder).map_err(error_text)
+        }
+        ImportRequest::Github { preview } => {
+            let requested = Uuid::parse_str(&preview).map_err(error_text)?;
+            let mut slot = hub.github_preview.lock().map_err(error_text)?;
+            let (_, package) = slot
+                .as_ref()
+                .filter(|(id, _)| *id == requested)
+                .ok_or("預覽已過期，請重新讀取 GitHub Skill。")?;
+            let id = save_github_package(&hub.catalog, package).map_err(error_text)?;
+            *slot = None;
+            Ok(id)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_library(hub: State<'_, Arc<DesktopHub>>) -> Result<Vec<SkillView>, String> {
+    on_worker(hub.inner().clone(), |hub| {
+        Ok(hub
+            .catalog
+            .list_skills()
+            .map_err(error_text)?
+            .into_iter()
+            .map(|(id, manifest)| {
+                let mut view = SkillView::new(manifest);
+                view.catalog_id = Some(id);
+                view
+            })
+            .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_skill(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+) -> Result<SkillView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let mut view = SkillView::new(
+            hub.catalog
+                .skill(skill_id)
+                .map_err(error_text)?
+                .ok_or("匯入庫中找不到 Skill。")?,
+        );
+        let (text, count) = hub.catalog.package_preview(skill_id).map_err(error_text)?;
+        view.source = text;
+        view.file_count = Some(count);
+        view.commit = hub
+            .catalog
+            .github_package_commit(skill_id)
+            .map_err(error_text)?;
+        view.catalog_id = Some(skill_id);
+        Ok(view)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub struct TargetRequest {
+    platform: Platform,
+    scope: Scope,
+    workspace: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct TargetView {
+    path: PathBuf,
+    state: Option<DeploymentState>,
+    backups: Vec<SkillBackup>,
+}
+
+fn target_view(hub: &DesktopHub, id: i64, request: &TargetRequest) -> Result<TargetView, String> {
+    let target = hub.target(request)?;
+    let skill = hub
+        .catalog
+        .skill(id)
+        .map_err(error_text)?
+        .ok_or("匯入庫中找不到 Skill。")?;
+    let root = target.root();
+    let mut view = TargetView {
+        path: root.join(&skill.name),
+        state: None,
+        backups: Vec::new(),
+    };
+    match root.canonicalize() {
+        Ok(path) => {
+            let location = path.join(&skill.name);
+            let location = location.to_str().ok_or("無法顯示所選的安裝路徑。")?;
+            view.state = hub
+                .catalog
+                .deployment(request.platform.key(), location)
+                .map_err(error_text)?
+                .filter(|(owner, _)| *owner == id)
+                .map(|(_, state)| state);
+            view.backups = list_skill_backups(&hub.catalog, id, &target).map_err(error_text)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error_text(error)),
+    }
+    Ok(view)
+}
+
+#[tauri::command]
+pub async fn hub_target(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    target: TargetRequest,
+) -> Result<TargetView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        target_view(hub, skill_id, &target)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ManageRequest {
+    Install,
+    Enable,
+    Disable,
+    Uninstall,
+    Backup,
+    Restore { backup: String },
+}
+
+#[tauri::command]
+pub async fn hub_manage(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    target: TargetRequest,
+    request: ManageRequest,
+) -> Result<TargetView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let location = hub.target(&target)?;
+        let catalog = &hub.catalog;
+        match request {
+            ManageRequest::Install => {
+                install_skill(catalog, skill_id, &location).map_err(error_text)?;
+            }
+            ManageRequest::Enable => {
+                set_skill_enabled(catalog, skill_id, &location, true).map_err(error_text)?
+            }
+            ManageRequest::Disable => {
+                set_skill_enabled(catalog, skill_id, &location, false).map_err(error_text)?
+            }
+            ManageRequest::Uninstall => {
+                uninstall_skill(catalog, skill_id, &location).map_err(error_text)?;
+            }
+            ManageRequest::Backup => {
+                create_skill_backup(catalog, skill_id, &location).map_err(error_text)?;
+            }
+            ManageRequest::Restore { backup } => {
+                restore_skill_backup(catalog, skill_id, &location, &backup).map_err(error_text)?
+            }
+        }
+        target_view(hub, skill_id, &target)
+    })
+    .await
+}

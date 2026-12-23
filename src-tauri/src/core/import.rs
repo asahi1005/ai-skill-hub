@@ -47,16 +47,16 @@ pub fn import_local_folder(catalog: &SkillCatalog, folder: &Path) -> Result<i64,
 
 /// Downloads and saves a public GitHub Skill. Invoke from a blocking worker.
 pub fn import_github_skill(catalog: &SkillCatalog, url: &str) -> Result<i64, ImportError> {
-    save_github_package(catalog, fetch_public_skill(url)?)
+    save_github_package(catalog, &fetch_public_skill(url)?)
 }
 
 pub(crate) fn save_github_package(
     catalog: &SkillCatalog,
-    package: GitHubPackage,
+    package: &GitHubPackage,
 ) -> Result<i64, ImportError> {
     save_imported_package(
         catalog,
-        SkillSource::GitHub(package.source_url),
+        SkillSource::GitHub(package.source_url.clone()),
         package.directory_name.as_deref(),
         &package.entries,
         Some(&package.commit),

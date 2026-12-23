@@ -1,16 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { parseSkill, scanSkillFiles } from './browserScan'
 import { exampleSkills } from './examples'
 import { fetchGitHubManifest, GitHubImportError } from './githubImport'
 import { canDetectSkills, scanAfterConsent, scanLocations } from './scanConsent'
-import { canUseImportLibrary, readImportedSkills, saveImportedSkill, type ImportableSkill } from './skillImports'
+import { canUseImportLibrary, readImportedSkills, saveImportedSkill } from './skillImports'
+import { desktop, desktopError, isDesktop, platformNames, type DesktopSkill } from './client'
+import NativeSkillControls from './NativeSkillControls'
 
 type Filter = 'all' | 'attention'
 type LibraryView = 'source' | 'examples' | 'imports'
 
 export default function SkillDashboard() {
-  const [skills, setSkills] = useState<ImportableSkill[]>([])
+  const [skills, setSkills] = useState<DesktopSkill[]>([])
   const [origin, setOrigin] = useState<string | null>(null)
   const [view, setView] = useState<LibraryView>('source')
   const [query, setQuery] = useState('')
@@ -21,12 +23,20 @@ export default function SkillDashboard() {
   const [message, setMessage] = useState('')
   const [githubUrl, setGithubUrl] = useState('')
   const [githubError, setGithubError] = useState('')
+  const [localPath, setLocalPath] = useState('')
+  const [localError, setLocalError] = useState('')
+  const [locations, setLocations] = useState<Awaited<ReturnType<typeof desktop.locations>>>()
+  const [locationError, setLocationError] = useState('')
+  const [detail, setDetail] = useState<DesktopSkill>()
+  const [detailError, setDetailError] = useState<{ id: number; text: string }>()
   const folderPicker = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const permissionDialog = useRef<HTMLDialogElement>(null)
   const githubDialog = useRef<HTMLDialogElement>(null)
-  const detectionAvailable = canDetectSkills()
-  const importsAvailable = canUseImportLibrary()
+  const localDialog = useRef<HTMLDialogElement>(null)
+  const native = isDesktop()
+  const detectionAvailable = native || canDetectSkills()
+  const importsAvailable = native || canUseImportLibrary()
 
   const issueCount = skills.filter(skill => skill.issues.length > 0).length
   const search = query.trim().toLocaleLowerCase()
@@ -35,10 +45,23 @@ export default function SkillDashboard() {
       && [skill.name, skill.description, skill.path, ...(skill.platforms ?? [])]
         .some(value => value.toLocaleLowerCase().includes(search)),
   )
-  const skillKey = (skill: ImportableSkill) => skill.importId ?? skill.path
-  const selected = visible.find(skill => skillKey(skill) === selectedPath) ?? visible[0]
+  const skillKey = (skill: DesktopSkill) => skill.catalogId?.toString() ?? skill.importId ?? skill.path
+  const summary = visible.find(skill => skillKey(skill) === selectedPath) ?? visible[0]
+  const selectedId = summary?.catalogId
+  const selected = detail && selectedId !== undefined && detail.catalogId === selectedId ? detail : summary
 
-  function showLibrary(next: ImportableSkill[], label: string | null, nextView: LibraryView = 'source') {
+  useEffect(() => {
+    if (selectedId === undefined) return
+    let cancelled = false
+    void desktop.skill(selectedId).then(skill => {
+      if (!cancelled) { setDetail(skill); setDetailError(undefined) }
+    }, error => {
+      if (!cancelled) setDetailError({ id: selectedId, text: desktopError(error, '無法讀取 Skill 詳情。') })
+    })
+    return () => { cancelled = true }
+  }, [summary, selectedId])
+
+  function showLibrary(next: DesktopSkill[], label: string | null, nextView: LibraryView = 'source') {
     setSkills(next)
     setOrigin(label)
     setView(nextView)
@@ -47,29 +70,32 @@ export default function SkillDashboard() {
     setFilter('all')
     setNotices([])
     setMessage('')
+    setDetail(undefined)
+    setDetailError(undefined)
   }
 
   async function openImports() {
     setLoading(true)
     setNotices([])
     try {
-      showLibrary(await readImportedSkills(), '匯入庫', 'imports')
-    } catch {
-      setNotices(['無法開啟匯入庫。請確認瀏覽器允許本機儲存。'])
+      showLibrary(native ? await desktop.library() : await readImportedSkills(), '匯入庫', 'imports')
+    } catch (error) {
+      setNotices([desktopError(error, native ? '無法開啟匯入庫。' : '無法開啟匯入庫。請確認瀏覽器允許本機儲存。')])
     } finally {
       setLoading(false)
     }
   }
 
-  async function storeSkill(skill: ImportableSkill) {
+  async function storeSkill(skill: DesktopSkill) {
     setLoading(true)
     setMessage('')
     setNotices([])
     try {
-      await saveImportedSkill(skill)
+      if (native) await desktop.import(skill)
+      else await saveImportedSkill(skill)
       setMessage(`已將 ${skill.name} 存入匯入庫。`)
-    } catch {
-      setNotices(['無法儲存 Skill。請確認瀏覽器允許本機儲存並有可用空間。'])
+    } catch (error) {
+      setNotices([desktopError(error, native ? '無法儲存 Skill。' : '無法儲存 Skill。請確認瀏覽器允許本機儲存並有可用空間。')])
     } finally {
       setLoading(false)
     }
@@ -80,30 +106,76 @@ export default function SkillDashboard() {
     setGithubError('')
     setLoading(true)
     try {
-      const manifest = await fetchGitHubManifest(githubUrl)
-      const skill = parseSkill(manifest.path, manifest.text, manifest.directory)
-      showLibrary([{ ...skill, remoteUrl: manifest.url }], 'GitHub 預覽')
+      if (native) {
+        showLibrary([await desktop.previewGitHub(githubUrl)], 'GitHub 預覽')
+      } else {
+        const manifest = await fetchGitHubManifest(githubUrl)
+        const skill = parseSkill(manifest.path, manifest.text, manifest.directory)
+        showLibrary([{ ...skill, remoteUrl: manifest.url }], 'GitHub 預覽')
+      }
       githubDialog.current?.close()
     } catch (error) {
       setGithubError(error instanceof GitHubImportError
         ? error.message
-        : '無法連線讀取 GitHub 的 SKILL.md。請確認網路及連結後再試一次。')
+        : desktopError(error, '無法讀取 GitHub Skill。請確認網路及連結後再試一次。'))
     } finally {
       setLoading(false)
     }
   }
 
+  function openDetection() {
+    permissionDialog.current?.showModal()
+    if (native) {
+      setLocations(undefined)
+      setLocationError('')
+      void desktop.locations().then(setLocations, error => setLocationError(desktopError(error, '無法讀取掃描位置。')))
+    }
+  }
+
   async function allowDetection() {
-    if (!permissionDialog.current?.open || loading) return
+    if (!permissionDialog.current?.open || loading || (native && !locations)) return
     permissionDialog.current.close()
     setLoading(true)
     setNotices([])
     try {
-      const result = await scanAfterConsent()
-      showLibrary(result.skills, '常用位置偵測')
+      if (native) {
+        const result = await desktop.scan()
+        showLibrary(result.skills, '常用位置偵測')
+        setNotices(result.notices)
+        if (result.detected.length) setMessage(`找到工具　${result.detected.map(platform => platformNames[platform]).join('、')}`)
+      } else {
+        const result = await scanAfterConsent()
+        showLibrary(result.skills, '常用位置偵測')
+        setNotices(result.notices)
+      }
+    } catch (error) {
+      setNotices([desktopError(error, '本機掃描暫時無法讀取 Skill。你可以再試一次，或輸入資料夾。')])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function selectFolder() {
+    if (native) {
+      setLocalError('')
+      localDialog.current?.showModal()
+    } else folderPicker.current?.click()
+  }
+
+  async function openNativePath(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (loading) return
+    const path = localPath.trim().replace(/^"(.*)"$/, '$1')
+    if (!path) { setLocalError('請輸入路徑。'); return }
+    setLoading(true)
+    setLocalError('')
+    try {
+      const result = await desktop.scan(path)
+      showLibrary(result.skills, path)
       setNotices(result.notices)
-    } catch {
-      setNotices(['本機掃描服務暫時無法讀取 Skill。你可以再試一次，或選取資料夾。'])
+      localDialog.current?.close()
+    } catch (error) {
+      setLocalError(desktopError(error, '無法讀取這個路徑。'))
     } finally {
       setLoading(false)
     }
@@ -131,7 +203,7 @@ export default function SkillDashboard() {
         </div>
         <div className="topbar-actions">
           <button className="button subtle" disabled={loading} onClick={() => showLibrary(exampleSkills, '內建範例', 'examples')}>載入範例</button>
-          <button className="button subtle" disabled={loading} onClick={() => filePicker.current?.click()}>開啟單檔</button>
+          {!native && <button className="button subtle" disabled={loading} onClick={() => filePicker.current?.click()}>開啟單檔</button>}
           {importsAvailable && (
             <>
               <button className="button subtle" disabled={loading} onClick={() => {
@@ -141,8 +213,8 @@ export default function SkillDashboard() {
               <button className="button subtle" disabled={loading} onClick={() => void openImports()}>開啟匯入庫</button>
             </>
           )}
-          {origin && <button className="button primary" disabled={loading} onClick={() => folderPicker.current?.click()}>選取 Skill 資料夾</button>}
-          {origin && detectionAvailable && <button className="button subtle" disabled={loading} onClick={() => permissionDialog.current?.showModal()}>偵測常用位置</button>}
+          {origin && <button className="button primary" disabled={loading} onClick={selectFolder}>{native ? '輸入 Skill 路徑' : '選取 Skill 資料夾'}</button>}
+          {origin && detectionAvailable && <button className="button subtle" disabled={loading} onClick={openDetection}>偵測常用位置</button>}
         </div>
         <input
           ref={node => {
@@ -164,22 +236,47 @@ export default function SkillDashboard() {
         />
       </header>
 
+      {native && (
+        <dialog ref={localDialog} className="panel permission-dialog" aria-labelledby="local-title" onCancel={event => { if (loading) event.preventDefault() }}>
+          <form onSubmit={event => void openNativePath(event)}>
+            <h2 id="local-title">輸入 Skill 路徑</h2>
+            <p>輸入完整的資料夾或 SKILL.md 路徑。資料夾掃描包含本層與直接子資料夾。</p>
+            <label className="github-field">本機路徑
+              <input autoComplete="off" value={localPath} onChange={event => setLocalPath(event.target.value)} required disabled={loading} />
+            </label>
+            {localError && <p className="issues" role="alert">{localError}</p>}
+            <div className="dialog-actions">
+              <button type="button" className="button outline" disabled={loading} onClick={() => localDialog.current?.close()}>取消</button>
+              <button type="submit" className="button primary" disabled={loading}>{loading ? '讀取中…' : '讀取路徑'}</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+
       {detectionAvailable && (
         <dialog ref={permissionDialog} className="panel permission-dialog" aria-labelledby="permission-title" aria-describedby="permission-summary">
           <h2 id="permission-title">允許掃描常用的 Skill 資料夾？</h2>
           <p id="permission-summary">這次掃描只讀取下列位置的 SKILL.md，結果只保留在目前頁面。下次掃描會再詢問。</p>
           <dl className="scan-locations">
-            {scanLocations.map(location => (
+            {native && locations?.map(location => (
+              <div key={location.path}>
+                <dt>{location.platforms.map(platform => platformNames[platform]).join(' · ')}</dt>
+                <dd>{location.path}</dd>
+              </div>
+            ))}
+            {!native && scanLocations.map(location => (
               <div key={location.platform}>
                 <dt>{location.platform}</dt>
                 <dd>{location.paths}</dd>
               </div>
             ))}
           </dl>
+          {native && !locations && <p role={locationError ? 'alert' : 'status'}>{locationError || '正在列出候選位置…'}</p>}
           <p>範圍包含各目錄本身與直接子資料夾，以及 Codex 的內建 .system 位置。</p>
+          {native && <p>也會檢查系統路徑中是否有這三種工具。</p>}
           <div className="dialog-actions">
             <button className="button outline" onClick={() => permissionDialog.current?.close()}>取消</button>
-            <button className="button primary" onClick={() => void allowDetection()}>允許掃描</button>
+            <button className="button primary" disabled={native && !locations} onClick={() => void allowDetection()}>允許掃描</button>
           </div>
         </dialog>
       )}
@@ -201,7 +298,7 @@ export default function SkillDashboard() {
             {githubError && <p className="issues github-error" role="alert">{githubError}</p>}
             <div className="dialog-actions">
               <button type="button" className="button outline" disabled={loading} onClick={() => githubDialog.current?.close()}>取消</button>
-              <button type="submit" className="button primary" disabled={loading}>{loading ? '讀取中…' : '讀取 SKILL.md'}</button>
+              <button type="submit" className="button primary" disabled={loading}>{loading ? '讀取中…' : native ? '預覽套件' : '讀取 SKILL.md'}</button>
             </div>
           </form>
         </dialog>
@@ -233,10 +330,10 @@ export default function SkillDashboard() {
         {origin === null ? (
           <section className="panel welcome" aria-labelledby="welcome-title">
             <h3 id="welcome-title">從 Skill 資料夾開始</h3>
-            <p>在系統選擇器選取資料夾，或貼上資料夾路徑。只會在瀏覽器內唯讀解析所選範圍內的 SKILL.md。</p>
+            <p>{native ? '輸入 Skill 資料夾路徑，或在授權後偵測常用位置。' : '在系統選擇器選取資料夾，或貼上資料夾路徑。只會在瀏覽器內唯讀解析所選範圍內的 SKILL.md。'}</p>
             <div className="welcome-actions">
-              <button className="button primary" disabled={loading} onClick={() => folderPicker.current?.click()}>選取 Skill 資料夾</button>
-              {detectionAvailable && <button className="button outline" disabled={loading} onClick={() => permissionDialog.current?.showModal()}>偵測常用位置</button>}
+              <button className="button primary" disabled={loading} onClick={selectFolder}>{native ? '輸入 Skill 路徑' : '選取 Skill 資料夾'}</button>
+              {detectionAvailable && <button className="button outline" disabled={loading} onClick={openDetection}>偵測常用位置</button>}
             </div>
             {loading && <p role="status">正在讀取 Skill…</p>}
           </section>
@@ -296,11 +393,15 @@ export default function SkillDashboard() {
                   <p className="path">{selected.path}</p>
                   {selected.platforms && <p className="platforms detail-platforms">{selected.platforms.join(' · ')}</p>}
                   {selected.remoteUrl && <a className="remote-source" href={selected.remoteUrl} target="_blank" rel="noopener noreferrer">查看 GitHub 原文</a>}
-                  {importsAvailable && view === 'source' && selected.source && (
+                  {importsAvailable && view === 'source' && selected.source && (!native || selected.localFolder || selected.previewId) && (
                     <button className="button outline import-action" disabled={loading} onClick={() => void storeSkill(selected)}>加入匯入庫</button>
                   )}
                   {selected.description && <p className="description">{selected.description}</p>}
                   {selected.compatibility && <p className="description">相容性需求　{selected.compatibility}</p>}
+                  {selected.commit && <p className="path">GitHub 提交　{selected.commit}</p>}
+                  {selected.fileCount !== undefined && <p className="description">{selected.fileCount} 個套件檔案</p>}
+                  {detailError && detailError.id === selectedId && <p className="issues" role="alert">{detailError.text}</p>}
+                  {selectedId !== undefined && <NativeSkillControls key={selectedId} skillId={selectedId} />}
                   {selected.issues.length > 0 && (
                     <ul className="issues" aria-label="格式檢查結果">
                       {selected.issues.map(issue => <li key={issue}>{issue}</li>)}

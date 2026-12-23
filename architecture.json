@@ -77,7 +77,8 @@
         "storage",
         "platform",
         "discovery",
-        "github"
+        "github",
+        "dashboard-ipc"
       ],
       "statusMode": "auto"
     },
@@ -252,10 +253,14 @@
       "group": "P0 · Skill 管理 IPC",
       "description": "以型別明確的 Tauri 指令暴露平台、Skill 清單及管理操作。",
       "files": [
-        "src-tauri/src/commands/skills.rs"
+        "src-tauri/src/commands/skills.rs",
+        "src-tauri/src/commands/mod.rs",
+        "src-tauri/capabilities/main.json"
       ],
       "fileNotes": {
-        "src-tauri/src/commands/skills.rs": "定義平台偵測、列表、匯入及部署所需的 Tauri 指令。"
+        "src-tauri/src/commands/skills.rs": "定義平台偵測、列表、匯入及部署所需的 Tauri 指令。",
+        "src-tauri/src/commands/mod.rs": "匯出桌面指令模組。",
+        "src-tauri/capabilities/main.json": "將 Skill 管理指令授權給桌面主視窗。"
       },
       "dependsOn": [
         "discovery",
@@ -350,11 +355,15 @@
       "description": "維持空白首頁，提供手動選取或經單次同意後偵測常用位置的 Skill 清單。 提供本機與 GitHub Skill 的預覽及匯入操作。",
       "files": [
         "src/features/skills/SkillDashboard.tsx",
-        "src/features/skills/client.ts"
+        "src/features/skills/client.ts",
+        "src/features/skills/NativeSkillControls.tsx",
+        "e2e/desktop.mjs"
       ],
       "fileNotes": {
         "src/features/skills/SkillDashboard.tsx": "顯示 Skill 清單及平台狀態。",
-        "src/features/skills/client.ts": "封裝前端呼叫 Skill 管理指令的型別和錯誤。"
+        "src/features/skills/client.ts": "定義 React 和 Tauri 之間的型別及呼叫。",
+        "src/features/skills/NativeSkillControls.tsx": "選擇安裝目標，執行部署管理及備份還原。",
+        "e2e/desktop.mjs": "以隔離目錄驗證 Windows 桌面介面到 SQLite 與安裝檔案的完整流程。"
       },
       "dependsOn": [
         "dashboard-ipc",
@@ -1039,6 +1048,42 @@
     {
       "from": "src-tauri/src/core/lifecycle/tests.rs",
       "to": "src-tauri/src/core/lifecycle.rs"
+    },
+    {
+      "from": "src-tauri/src/main.rs",
+      "to": "src-tauri/src/commands/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/mod.rs",
+      "to": "src-tauri/src/commands/skills.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/lifecycle.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/installation.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/import.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/discovery.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/NativeSkillControls.tsx"
+    },
+    {
+      "from": "src/features/skills/NativeSkillControls.tsx",
+      "to": "src/features/skills/client.ts"
     }
   ]
 }

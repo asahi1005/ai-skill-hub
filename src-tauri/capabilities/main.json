@@ -1,0 +1,14 @@
+{
+  "identifier": "skill-hub-main",
+  "windows": ["main"],
+  "permissions": [
+    "allow-hub-locations",
+    "allow-hub-scan",
+    "allow-hub-github-preview",
+    "allow-hub-import",
+    "allow-hub-library",
+    "allow-hub-skill",
+    "allow-hub-target",
+    "allow-hub-manage"
+  ]
+}

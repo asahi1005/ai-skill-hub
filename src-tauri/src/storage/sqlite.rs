@@ -173,6 +173,49 @@ impl SkillCatalog {
         }))
     }
 
+    pub(crate) fn list_skills(&self) -> Result<Vec<(i64, SkillManifest)>, CatalogError> {
+        let connection = self.lock()?;
+        let mut query = connection.prepare(
+            "SELECT id, name, description, compatibility, source_kind, source_location
+             FROM skills ORDER BY name, id",
+        )?;
+        let mut rows = query.query([])?;
+        let mut skills = Vec::new();
+        while let Some(row) = rows.next()? {
+            let kind: String = row.get(4)?;
+            let location: String = row.get(5)?;
+            skills.push((
+                row.get(0)?,
+                SkillManifest {
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    compatibility: row.get(3)?,
+                    source: match kind.as_str() {
+                        "local" => SkillSource::Local(location),
+                        "github" => SkillSource::GitHub(location),
+                        _ => return Err(CatalogError::InvalidStoredValue("source kind")),
+                    },
+                },
+            ));
+        }
+        Ok(skills)
+    }
+
+    pub(crate) fn package_preview(&self, id: i64) -> Result<(String, u32), CatalogError> {
+        let connection = self.lock()?;
+        let source: Option<Vec<u8>> = connection.query_row(
+            "SELECT contents FROM skill_package_entries WHERE skill_id = ?1 AND relative_path = 'SKILL.md'",
+            [id], |row| row.get(0),
+        ).optional()?.flatten();
+        let count = connection.query_row(
+            "SELECT count(*) FROM skill_package_entries WHERE skill_id = ?1 AND contents IS NOT NULL",
+            [id], |row| row.get(0),
+        )?;
+        let text = String::from_utf8(source.unwrap_or_default())
+            .map_err(|_| CatalogError::InvalidStoredValue("manifest encoding"))?;
+        Ok((text, count))
+    }
+
     pub fn record_deployment(
         &self,
         skill_id: i64,

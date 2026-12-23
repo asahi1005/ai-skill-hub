@@ -4,7 +4,8 @@ use super::{
 };
 
 /// A restorable copy of a Skill from its original deployment target.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SkillBackup {
     pub id: String,
     pub created_at: i64,

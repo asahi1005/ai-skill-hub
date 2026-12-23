@@ -17,6 +17,7 @@ pub struct FoundSkill {
     pub path: PathBuf,
     pub owners: BTreeSet<SkillOwner>,
     pub manifest: SkillManifest,
+    pub source_text: String,
 }
 
 #[derive(Debug, Error)]
@@ -62,6 +63,21 @@ pub fn discover_skills(roots: &[SkillRoot]) -> DiscoveryReport {
         skills: skills.into_values().collect(),
         issues,
     }
+}
+
+pub(crate) fn discover_skill_file(path: &Path) -> Result<Option<FoundSkill>, DiscoveryError> {
+    if !path.is_absolute() || !path.file_name().is_some_and(|name| name == "SKILL.md") {
+        return Err(DiscoveryError::InvalidPath);
+    }
+    let parent = path.parent().ok_or(DiscoveryError::InvalidPath)?;
+    let metadata = fs::symlink_metadata(parent)?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(DiscoveryError::InvalidPath);
+    }
+    let root = parent.canonicalize()?;
+    let mut skills = BTreeMap::new();
+    scan_manifest(&root.join("SKILL.md"), &root, &BTreeSet::new(), &mut skills)?;
+    Ok(skills.into_values().next())
 }
 
 fn scan_root(
@@ -155,6 +171,7 @@ fn scan_manifest(
             path: actual,
             owners: owners.clone(),
             manifest,
+            source_text: text.to_owned(),
         },
     );
     Ok(())

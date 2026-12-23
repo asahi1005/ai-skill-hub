@@ -13,9 +13,11 @@
     "build": "pnpm run typecheck && vite build",
     "build:offline": "pnpm run typecheck && vite build --mode offline",
     "test": "node --test",
+    "test:desktop": "node e2e/desktop.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "yaml": "^2.9.1"

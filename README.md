@@ -1,6 +1,6 @@
 # AI Skill Hub
 
-本機優先的跨平台 AI Skill 管理工具。P0 測試版可從本機資料夾找出 SKILL.md，搜尋清單，並查看中繼資料、基本格式檢查與原文。
+本機優先的跨平台 AI Skill 管理工具。P0 Windows 桌面版支援掃描、匯入完整 Skill 套件、安裝到指定平台及備份還原。網頁預覽可選取本機檔案、檢查格式與保存預覽。
 
 ## 測試所選資料夾
 
@@ -16,9 +16,9 @@
 
 ## 匯入 Skill
 
-在本機測試版開啟一份 Skill，從詳情按「加入匯入庫」。也可按「從 GitHub 匯入」並貼上公開專案、Skill 資料夾或 SKILL.md 的連結。專案首頁會嘗試讀取預設分支根目錄的 SKILL.md。GitHub 內容會先開成預覽，供確認後儲存。
+在網頁預覽開啟一份 Skill，從詳情按「加入匯入庫」。也可按「從 GitHub 匯入」並貼上公開專案、Skill 資料夾或 SKILL.md 的連結。GitHub 內容會先開成預覽，供確認後儲存。
 
-「開啟匯入庫」會載入在同一瀏覽器設定檔、同一本機網址儲存的快照。相同來源和內容會合併，且清除目前畫面不會刪除已匯入的項目。這一階段保存 SKILL.md 和來源資料，完整 Skill 附件及平台安裝安排在後續開發。
+網頁的「開啟匯入庫」會載入在同一瀏覽器設定檔、同一本機網址儲存的 SKILL.md 和來源資料。桌面版將完整套件儲存到自己的 SQLite 匯入庫。
 
 ## 開發
 
@@ -42,23 +42,27 @@ pnpm build:offline
 pnpm tauri build --debug --no-bundle --ci -- --locked
 ```
 
-建置完成後，開啟 `src-tauri/target/debug/ai-skill-hub.exe`。首頁顯示「Skill 資料庫」，按「載入範例」可確認清單和詳情能正常顯示。
+建置完成後，開啟 `src-tauri/target/debug/ai-skill-hub.exe`。首頁從空白開始。
 
-桌面程式啟動時會在應用程式的本機資料目錄初始化 `catalog/skills.sqlite3`。SQLite 目前提供原生索引、部署紀錄與設定的儲存介面。匯入庫畫面目前仍使用既有的瀏覽器儲存。
+1. 按「輸入 Skill 路徑」貼上資料夾或 `SKILL.md` 的完整路徑。也可按「偵測常用位置」，確認列出的目錄後按「允許掃描」。
+2. 選取 Skill，再按「加入匯入庫」。GitHub 套件可先用「從 GitHub 匯入」預覽，畫面會列出提交識別碼與檔案數。
+3. 開啟匯入庫，選取 Skill、平台和範圍。按「查看目標」確認安裝位置，再安裝或管理該部署。
 
-可用 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib` 驗證 SQLite 遷移與持久性。
+桌面程式將套件索引、附件、來源、安裝狀態與備份紀錄保存於應用程式本機資料目錄的 `catalog/skills.sqlite3`。
+
+可用 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib` 驗證原生功能與 SQLite。建置桌面測試版後，`pnpm test:desktop` 會在隔離的暫存目錄啟動 Windows 桌面版，驗證掃描授權、附件、安裝、備份還原及重新開啟後的資料。設定 `SKILL_HUB_TEST_GITHUB_URL` 為公開 Skill 的連結可一併測試 GitHub 匯入。
 
 原生探索模組可從明確提供的使用者目錄與工作區找出 Codex、Claude Code 和 Gemini CLI 的 Skill。每個搜尋根目錄只讀取本層與直接子資料夾的 `SKILL.md`，共用目錄會保留所有適用平台。命令偵測檢查指定的 PATH 目錄，Skill 探索只讀取文件。
 
-原生本機匯入可將單一 Skill 資料夾的 `SKILL.md`、檔案附件與空目錄一起保存到 SQLite。重新匯入同一來源會以單筆交易更新內容。每份上限為 32 MiB、2,048 個項目與 32 層，`SKILL.md` 上限為 1 MiB。匯入忽略 `.git`，遇到連結或不支援的路徑會中止。桌面畫面的選取與匯入操作會在 IPC 階段接上這項功能。
+桌面本機匯入可將單一 Skill 資料夾的 `SKILL.md`、檔案附件與空目錄一起保存到 SQLite。重新匯入同一來源會更新已保存的套件。每份上限為 32 MiB、2,048 個項目與 32 層，`SKILL.md` 上限為 1 MiB。匯入忽略 `.git`，遇到連結或不支援的路徑會中止。
 
-原生 GitHub 匯入支援公開專案首頁、`tree` 資料夾、`blob` 的 `SKILL.md` 及其 Raw 連結。專案首頁使用預設分支。資料夾內的 `SKILL.md` 和附件都來自同一個提交，SQLite 會保存來源網址與提交 SHA。匯入沿用本機的大小與路徑限制，並在遇到 Git 子模組或不完整的檔案清單時中止。分支名稱含 `/` 時可在連結中編碼為 `%2F`，也可以使用提交 SHA 指定版本。桌面匯入介面會在 IPC 階段接上原生功能。
+桌面 GitHub 匯入支援公開專案首頁、`tree` 資料夾、`blob` 的 `SKILL.md` 及其 Raw 連結。專案首頁使用預設分支。資料夾內的 `SKILL.md` 和附件都來自同一個提交，SQLite 會保存來源網址與提交 SHA。匯入沿用本機的大小與路徑限制，並在遇到 Git 子模組或不完整的檔案清單時中止。分支名稱含 `/` 時可在連結中編碼為 `%2F`，也可以使用提交 SHA 指定版本。
 
 原生安裝支援為 Codex、Claude Code 或 Gemini CLI 選擇使用者或工作區範圍。Codex 預設使用 `.agents/skills`，也可指定 Codex 主目錄。Gemini CLI 同樣會讀取 `.agents/skills`，選 Gemini CLI 安裝時則使用 `.gemini/skills`。Claude Code 使用 `.claude/skills`。[Codex 文件](https://learn.chatgpt.com/docs/build-skills) · [Claude Code 文件](https://code.claude.com/docs/en/skills) · [Gemini CLI 文件](https://geminicli.com/docs/cli/skills/)
 
-安裝會在 Skill 目錄旁準備完整套件，再移入目標。若有同名檔案或資料夾，原內容會保留。中斷後可用同一個 Skill 和目標重試。可執行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib core::installation` 在隔離目錄驗證。桌面安裝按鈕會在第 8 步接上。
+安裝會在 Skill 目錄旁準備完整套件，再移入目標。若有同名檔案或資料夾，原內容會保留。中斷後可用同一個 Skill 和目標重試。
 
-已由 Hub 安裝的 Skill 可以停用、重新啟用或解除安裝。停用會將 Skill 和附件移到平台 Skill 目錄旁，重新啟用時移回。解除安裝會保留一份可還原的備份，也可手動備份當前版本。備份可以還原到原目標，若已有同名檔案或資料夾，現有內容會保留。可執行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib core::lifecycle` 驗證。桌面操作介面會在第 8 步接上。
+已由 Hub 安裝的 Skill 可以停用、重新啟用或解除安裝。停用會將 Skill 和附件移到平台 Skill 目錄旁，重新啟用時移回。解除安裝會保留一份可還原的備份，也可手動備份當前版本。備份可以還原到原目標，若已有同名檔案或資料夾，現有內容會保留。
 
 ## 架構圖
 

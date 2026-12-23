@@ -94,7 +94,7 @@ fn imports_a_selected_folder_and_records_the_pinned_commit_and_attachments() {
     let temporary = tempfile::tempdir().unwrap();
     let database = temporary.path().join("catalog.sqlite3");
     let catalog = SkillCatalog::open(&database).unwrap();
-    let id = save_github_package(&catalog, package).unwrap();
+    let id = save_github_package(&catalog, &package).unwrap();
     drop(catalog);
     let catalog = SkillCatalog::open(&database).unwrap();
     assert_eq!(

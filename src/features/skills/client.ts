@@ -1,0 +1,63 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import type { ImportableSkill } from './skillImports'
+
+export const isDesktop = isTauri
+
+export const platformNames = {
+  codex: 'Codex',
+  'claude-code': 'Claude Code',
+  'gemini-cli': 'Gemini CLI',
+} as const
+
+export type Platform = keyof typeof platformNames
+
+export interface DesktopSkill extends ImportableSkill {
+  localFolder?: string
+  catalogId?: number
+  previewId?: string
+  commit?: string
+  fileCount?: number
+}
+
+export interface TargetRequest {
+  platform: Platform
+  scope: 'user' | 'workspace'
+  workspace?: string
+}
+
+export interface TargetView {
+  path: string
+  state: 'enabled' | 'disabled' | null
+  backups: { id: string; createdAt: number; fromUninstall: boolean }[]
+}
+
+export type ManageRequest =
+  | { kind: 'install' | 'enable' | 'disable' | 'backup' | 'uninstall' }
+  | { kind: 'restore'; backup: string }
+
+export function desktopError(error: unknown, fallback: string): string {
+  return typeof error === 'string' && error ? error : fallback
+}
+
+const skillLabels = (skill: DesktopSkill): DesktopSkill => ({
+  ...skill,
+  platforms: skill.platforms?.map(key => platformNames[key as Platform] ?? key),
+})
+
+export const desktop = {
+  locations: () => invoke<{ path: string; platforms: Platform[] }[]>('hub_locations'),
+  scan: async (path?: string) => {
+    const result = await invoke<{ skills: DesktopSkill[]; notices: string[]; detected: Platform[] }>('hub_scan', { path: path ?? null })
+    return { ...result, skills: result.skills.map(skillLabels) }
+  },
+  previewGitHub: (url: string) => invoke<DesktopSkill>('hub_github_preview', { url }),
+  import: (skill: DesktopSkill) => {
+    if (skill.previewId) return invoke<number>('hub_import', { request: { kind: 'github', preview: skill.previewId } })
+    if (skill.localFolder) return invoke<number>('hub_import', { request: { kind: 'local', folder: skill.localFolder } })
+    throw new Error('No native import source')
+  },
+  library: () => invoke<DesktopSkill[]>('hub_library'),
+  skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
+  target: (skillId: number, target: TargetRequest) => invoke<TargetView>('hub_target', { skillId, target }),
+  manage: (skillId: number, target: TargetRequest, request: ManageRequest) => invoke<TargetView>('hub_manage', { skillId, target, request }),
+}
