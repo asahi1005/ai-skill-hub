@@ -22,6 +22,10 @@
     "allow-hub-editor-load",
     "allow-hub-editor-save",
     "allow-hub-classify",
-    "allow-hub-dependencies"
+    "allow-hub-dependencies",
+    "allow-hub-profiles",
+    "allow-hub-profile-save",
+    "allow-hub-profile-preview",
+    "allow-hub-profile-apply"
   ]
 }

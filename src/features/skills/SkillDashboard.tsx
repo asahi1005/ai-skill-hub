@@ -10,6 +10,7 @@ import NativeSkillControls from './NativeSkillControls'
 import NativeVersionControls from './NativeVersionControls'
 import SkillEditor from './SkillEditor'
 import SkillFilters, { SkillOrganizationForm } from './SkillFilters'
+import ProfileSwitcher from '../profiles/ProfileSwitcher'
 
 type Filter = 'all' | 'attention'
 type LibraryView = 'source' | 'examples' | 'imports'
@@ -37,6 +38,7 @@ export default function SkillDashboard() {
   const [watchScope, setWatchScope] = useState<{ path?: string }>()
   const [watchToken, setWatchToken] = useState<string>()
   const [historyRevision, setHistoryRevision] = useState(0)
+  const [deploymentRevision, setDeploymentRevision] = useState(0)
   const folderPicker = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const permissionDialog = useRef<HTMLDialogElement>(null)
@@ -275,6 +277,7 @@ export default function SkillDashboard() {
           <h1>AI Skill Hub</h1>
         </div>
         <div className="topbar-actions">
+          {native && <ProfileSwitcher onApplied={() => setDeploymentRevision(value => value + 1)} />}
           <button className="button subtle" disabled={loading} onClick={() => showLibrary(exampleSkills, '內建範例', 'examples')}>載入範例</button>
           {!native && <button className="button subtle" disabled={loading} onClick={() => filePicker.current?.click()}>開啟單檔</button>}
           {importsAvailable && (
@@ -510,7 +513,7 @@ export default function SkillDashboard() {
                       refreshCatalogItem(selectedId)
                     }} />
                   )}
-                  {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}`} skillId={selectedId} />}
+                  {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}-${deploymentRevision}`} skillId={selectedId} />}
                   {selected.issues.length > 0 && (
                     <ul className="issues" aria-label="格式檢查結果">
                       {selected.issues.map(issue => <li key={issue}>{issue}</li>)}

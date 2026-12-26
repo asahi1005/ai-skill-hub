@@ -62,6 +62,27 @@ export interface SyncPreview {
   targets: SyncTarget[]
 }
 
+export interface ProfileSelection {
+  skillIds: number[]
+  platforms: Platform[]
+  scope: TargetRequest['scope']
+  workspace: string | null
+}
+
+export interface WorkProfile {
+  id: number
+  revision: number
+  name: string
+  selection: ProfileSelection
+}
+
+export interface ProfileSkill {
+  skillId: number
+  name: string
+  targets: SyncTarget[]
+  issue: string | null
+}
+
 export interface VersionHistory {
   activeId: number | null
   versions: { id: number; commit: string | null; createdAt: number; fileCount: number }[]
@@ -117,6 +138,10 @@ export const desktop = {
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
   classify: async (skillId: number, organization: SkillOrganization) => (await invoke<{ organization: SkillOrganization }>('hub_classify', { skillId, request: { organization } })).organization,
   dependencies: async (skillId: number) => (await invoke<{ issues: DependencyIssue[] }>('hub_dependencies', { skillId })).issues,
+  profiles: () => invoke<{ profiles: WorkProfile[]; lastApplied: number | null }>('hub_profiles'),
+  saveProfile: async (request: { id?: number; revision?: number; name: string; selection: ProfileSelection }) => (await invoke<{ profile: WorkProfile }>('hub_profile_save', { request })).profile,
+  previewProfile: (profileId: number, revision: number) => invoke<{ previewId: string; skills: ProfileSkill[] }>('hub_profile_preview', { profileId, revision }),
+  applyProfile: (previewId: string) => invoke<{ skills: ProfileSkill[]; recorded: boolean }>('hub_profile_apply', { previewId }),
   target: (skillId: number, target: TargetRequest) => invoke<TargetView>('hub_target', { skillId, target }),
   manage: (skillId: number, target: TargetRequest, request: ManageRequest) => invoke<TargetView>('hub_manage', { skillId, target, request }),
   previewSync: (skillId: number, request: SyncRequest) => invoke<SyncPreview>('hub_sync_preview', { skillId, request }),

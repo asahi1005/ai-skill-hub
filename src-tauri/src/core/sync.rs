@@ -56,7 +56,14 @@ pub(crate) struct SyncPlan {
     skill_id: i64,
     manifest: SkillManifest,
     entries: Vec<PackageEntry>,
+    pub version: Option<i64>,
     pub rows: Vec<SyncRow>,
+}
+
+impl SyncPlan {
+    pub(crate) fn name(&self) -> &str {
+        &self.manifest.name
+    }
 }
 
 pub(crate) fn preview_sync(
@@ -64,7 +71,18 @@ pub(crate) fn preview_sync(
     skill_id: i64,
     targets: &[InstallationTarget<'_>],
 ) -> Result<SyncPlan, SyncError> {
-    if targets.len() < 2
+    if targets.len() < 2 {
+        return Err(SyncError::InvalidTargets);
+    }
+    preview_deployment(catalog, skill_id, targets)
+}
+
+pub(crate) fn preview_deployment(
+    catalog: &SkillCatalog,
+    skill_id: i64,
+    targets: &[InstallationTarget<'_>],
+) -> Result<SyncPlan, SyncError> {
+    if targets.is_empty()
         || targets
             .iter()
             .map(|target| target.platform)
@@ -74,7 +92,7 @@ pub(crate) fn preview_sync(
     {
         return Err(SyncError::InvalidTargets);
     }
-    let (manifest, entries) = catalog
+    let (manifest, entries, version) = catalog
         .sync_package(skill_id)?
         .ok_or(SyncError::MissingPackage)?;
     if !entries
@@ -87,6 +105,7 @@ pub(crate) fn preview_sync(
         skill_id,
         manifest,
         entries,
+        version,
         rows: Vec::new(),
     };
     plan.rows = targets
@@ -122,7 +141,9 @@ pub(crate) fn apply_sync(
     if plan.rows.iter().any(|row| row.status == SyncStatus::Ready)
         && !catalog
             .sync_package(plan.skill_id)?
-            .is_some_and(|(manifest, entries)| manifest == plan.manifest && entries == plan.entries)
+            .is_some_and(|(manifest, entries, version)| {
+                manifest == plan.manifest && entries == plan.entries && version == plan.version
+            })
     {
         return Err(SyncError::PackageChanged);
     }

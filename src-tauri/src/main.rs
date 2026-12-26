@@ -29,6 +29,10 @@ fn main() {
             hub_editor_save,
             hub_classify,
             hub_dependencies,
+            hub_profiles,
+            hub_profile_save,
+            hub_profile_preview,
+            hub_profile_apply,
         ])
         .setup(|app| {
             let environment = DesktopEnvironment::new(app.path().home_dir()?);

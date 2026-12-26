@@ -164,7 +164,9 @@
         "src-tauri/migrations/0006_package_versions.sql",
         "src-tauri/src/storage/sqlite/versions.rs",
         "src-tauri/migrations/0007_skill_organization.sql",
-        "src-tauri/src/storage/sqlite/organization.rs"
+        "src-tauri/src/storage/sqlite/organization.rs",
+        "src-tauri/migrations/0008_skill_profiles.sql",
+        "src-tauri/src/storage/sqlite/profiles.rs"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
@@ -182,7 +184,9 @@
         "src-tauri/migrations/0006_package_versions.sql": "保存 Skill 完整套件版本、附件及目前選用版本。",
         "src-tauri/src/storage/sqlite/versions.rs": "以交易保存套件歷史並切換選用版本。",
         "src-tauri/migrations/0007_skill_organization.sql": "保存匯入 Skill 的標籤、收藏與依賴設定。",
-        "src-tauri/src/storage/sqlite/organization.rs": "以版本檢查保護 Skill 分類設定。"
+        "src-tauri/src/storage/sqlite/organization.rs": "以版本檢查保護 Skill 分類設定。",
+        "src-tauri/migrations/0008_skill_profiles.sql": "保存情境設定、成員及最後成功套用的情境。",
+        "src-tauri/src/storage/sqlite/profiles.rs": "以交易讀寫情境、檢查編輯版本並保存套用狀態。"
       },
       "dependsOn": [
         "model"
@@ -465,11 +469,13 @@
       "description": "保存 Skill 組合並依選定情境部署。",
       "files": [
         "src-tauri/src/core/profiles.rs",
-        "src/features/profiles/ProfileSwitcher.tsx"
+        "src/features/profiles/ProfileSwitcher.tsx",
+        "src-tauri/src/core/profiles/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/core/profiles.rs": "儲存 Work Profile 並協調 Skill 組合切換。",
-        "src/features/profiles/ProfileSwitcher.tsx": "提供情境設定列表與切換入口。"
+        "src/features/profiles/ProfileSwitcher.tsx": "提供情境設定列表與切換入口。",
+        "src-tauri/src/core/profiles/tests.rs": "驗證情境保存、預覽、套用及衝突處理。"
       },
       "dependsOn": [
         "sync",
@@ -1240,6 +1246,38 @@
     },
     {
       "from": "src/features/skills/SkillFilters.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/profiles.rs"
+    },
+    {
+      "from": "src-tauri/src/core/profiles.rs",
+      "to": "src-tauri/src/storage/sqlite/profiles.rs"
+    },
+    {
+      "from": "src-tauri/src/core/profiles/tests.rs",
+      "to": "src-tauri/src/core/profiles.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/src/storage/sqlite/profiles.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0008_skill_profiles.sql"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/profiles.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/profiles/ProfileSwitcher.tsx"
+    },
+    {
+      "from": "src/features/profiles/ProfileSwitcher.tsx",
       "to": "src/features/skills/client.ts"
     }
   ]

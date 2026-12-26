@@ -20,6 +20,7 @@ use crate::{
             uninstall_skill,
         },
         parser::parse_skill,
+        profiles::{apply_profile, preview_profile, save_profile, ProfilePreview, ProfileSkill},
         sync::{apply_sync, preview_sync, SyncPlan, SyncRow},
         updates::{apply_update, check_update, CheckOutcome, CheckedUpdate},
         versions::{edit_local_manifest, rollback},
@@ -30,7 +31,10 @@ use crate::{
     platform::{
         detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
     },
-    storage::{EditorSnapshot, Organization, SkillBackup, SkillCatalog, VersionHistory},
+    storage::{
+        EditorSnapshot, Organization, Profile, ProfileSelection, SkillBackup, SkillCatalog,
+        VersionHistory,
+    },
 };
 
 pub struct DesktopEnvironment {
@@ -80,6 +84,7 @@ pub struct DesktopHub {
     sync_preview: Mutex<Option<PendingSync>>,
     checked_update: Mutex<Option<(Uuid, Box<CheckedUpdate>)>>,
     watch: Mutex<Option<(Uuid, FileWatch)>>,
+    profile_preview: Mutex<Option<(Uuid, ProfilePreview)>>,
 }
 
 impl DesktopHub {
@@ -91,6 +96,7 @@ impl DesktopHub {
             sync_preview: Mutex::new(None),
             checked_update: Mutex::new(None),
             watch: Mutex::new(None),
+            profile_preview: Mutex::new(None),
         }
     }
 
@@ -318,6 +324,135 @@ pub async fn hub_update_apply(
         Ok(HubVersionHistory {
             history: hub.catalog.versions(skill_id).map_err(error_text)?,
         })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileList {
+    profiles: Vec<Profile>,
+    last_applied: Option<i64>,
+}
+
+#[tauri::command]
+pub async fn hub_profiles(hub: State<'_, Arc<DesktopHub>>) -> Result<ProfileList, String> {
+    on_worker(hub.inner().clone(), |hub| {
+        Ok(ProfileList {
+            profiles: hub.catalog.profiles().map_err(error_text)?,
+            last_applied: hub.catalog.last_profile().map_err(error_text)?,
+        })
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub struct ProfileRequest {
+    id: Option<i64>,
+    revision: Option<u32>,
+    name: String,
+    selection: ProfileSelection,
+}
+
+#[derive(Serialize)]
+pub struct SavedProfile {
+    profile: Profile,
+}
+
+#[tauri::command]
+pub async fn hub_profile_save(
+    hub: State<'_, Arc<DesktopHub>>,
+    request: ProfileRequest,
+) -> Result<SavedProfile, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let existing = match (request.id, request.revision) {
+            (None, None) => None,
+            (Some(id), Some(revision)) => Some((id, revision)),
+            _ => return Err("請重新讀取情境。".into()),
+        };
+        let profile = save_profile(&hub.catalog, existing, &request.name, request.selection)
+            .map_err(error_text)?;
+        Ok(SavedProfile { profile })
+    })
+    .await
+}
+
+fn profile_target_requests(profile: &Profile) -> Vec<TargetRequest> {
+    profile
+        .selection
+        .platforms
+        .iter()
+        .map(|platform| TargetRequest {
+            platform: *platform,
+            scope: profile.selection.scope,
+            workspace: profile.selection.workspace.clone(),
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileDeploymentPreview {
+    preview_id: String,
+    skills: Vec<ProfileSkill>,
+}
+
+#[tauri::command]
+pub async fn hub_profile_preview(
+    hub: State<'_, Arc<DesktopHub>>,
+    profile_id: i64,
+    revision: u32,
+) -> Result<ProfileDeploymentPreview, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let profile = hub.catalog.profile(profile_id).map_err(error_text)?;
+        if profile.revision != revision {
+            return Err("情境已變更，請重新讀取。".into());
+        }
+        let requests = profile_target_requests(&profile);
+        let targets = requests
+            .iter()
+            .map(|request| hub.target(request))
+            .collect::<Result<Vec<_>, _>>()?;
+        let plan = preview_profile(&hub.catalog, profile, &targets).map_err(error_text)?;
+        let id = Uuid::new_v4();
+        let response = ProfileDeploymentPreview {
+            preview_id: id.to_string(),
+            skills: plan.skills.clone(),
+        };
+        *hub.profile_preview.lock().map_err(error_text)? = Some((id, plan));
+        Ok(response)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct ProfileDeploymentResult {
+    skills: Vec<ProfileSkill>,
+    recorded: bool,
+}
+
+#[tauri::command]
+pub async fn hub_profile_apply(
+    hub: State<'_, Arc<DesktopHub>>,
+    preview_id: String,
+) -> Result<ProfileDeploymentResult, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let id = Uuid::parse_str(&preview_id).map_err(error_text)?;
+        let (_, plan) = {
+            let mut slot = hub.profile_preview.lock().map_err(error_text)?;
+            if !slot.as_ref().is_some_and(|(candidate, _)| *candidate == id) {
+                return Err("請重新預覽情境。".into());
+            }
+            slot.take().ok_or("請重新預覽情境。")?
+        };
+        let requests = profile_target_requests(&plan.profile);
+        let targets = requests
+            .iter()
+            .map(|request| hub.target(request))
+            .collect::<Result<Vec<_>, _>>()?;
+        let (skills, recorded) =
+            apply_profile(&hub.catalog, &plan, &targets).map_err(error_text)?;
+        Ok(ProfileDeploymentResult { skills, recorded })
     })
     .await
 }

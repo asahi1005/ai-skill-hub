@@ -11,7 +11,7 @@ use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, Skil
 
 use super::files::PackageEntry;
 
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 const GITHUB_SCHEMA: &str = include_str!("../../migrations/0003_github_provenance.sql");
@@ -19,16 +19,19 @@ const INSTALL_SCHEMA: &str = include_str!("../../migrations/0004_pending_install
 const LIFECYCLE_SCHEMA: &str = include_str!("../../migrations/0005_skill_lifecycle.sql");
 const VERSION_SCHEMA: &str = include_str!("../../migrations/0006_package_versions.sql");
 const ORGANIZATION_SCHEMA: &str = include_str!("../../migrations/0007_skill_organization.sql");
+const PROFILE_SCHEMA: &str = include_str!("../../migrations/0008_skill_profiles.sql");
 
 mod installations;
 mod lifecycle;
 mod organization;
+mod profiles;
 mod versions;
 pub(crate) use installations::same_deployed_entries;
 pub use installations::InstallationError;
 pub(crate) use lifecycle::LifecycleAction;
 pub use lifecycle::LifecycleError;
 pub(crate) use organization::{Organization, OrganizationError};
+pub(crate) use profiles::{Profile, ProfileError, ProfileSelection};
 pub(crate) use versions::{EditorSnapshot, UpdateBasis, VersionError, VersionHistory};
 
 #[derive(Debug, Error)]
@@ -82,6 +85,9 @@ impl SkillCatalog {
         }
         if version < 7 {
             migration.execute_batch(ORGANIZATION_SCHEMA)?;
+        }
+        if version < 8 {
+            migration.execute_batch(PROFILE_SCHEMA)?;
             migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;
@@ -136,15 +142,20 @@ impl SkillCatalog {
     pub(crate) fn sync_package(
         &self,
         id: i64,
-    ) -> Result<Option<(SkillManifest, Vec<PackageEntry>)>, CatalogError> {
+    ) -> Result<Option<(SkillManifest, Vec<PackageEntry>, Option<i64>)>, CatalogError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
         let Some(manifest) = read_skill(&transaction, id)? else {
             return Ok(None);
         };
         let entries = read_package_entries(&transaction, id)?;
+        let version = transaction.query_row(
+            "SELECT active_version_id FROM skills WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )?;
         transaction.commit()?;
-        Ok(Some((manifest, entries)))
+        Ok(Some((manifest, entries, version)))
     }
 
     pub(crate) fn list_skills(&self) -> Result<Vec<(i64, SkillManifest)>, CatalogError> {
