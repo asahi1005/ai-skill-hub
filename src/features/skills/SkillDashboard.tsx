@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { parseSkill, scanSkillFiles } from './browserScan'
-import { exampleSkills } from './examples'
 import { fetchGitHubManifest, GitHubImportError } from './githubImport'
 import { canDetectSkills, scanAfterConsent, scanLocations } from './scanConsent'
 import { canUseImportLibrary, readImportedSkills, saveImportedSkill } from './skillImports'
@@ -16,7 +15,7 @@ import SkillFilters, { SkillOrganizationForm } from './SkillFilters'
 import ProfileSwitcher from '../profiles/ProfileSwitcher'
 
 type Filter = 'all' | 'attention'
-type LibraryView = 'source' | 'examples' | 'imports' | 'archived'
+type LibraryView = 'source' | 'imports' | 'archived'
 
 export default function SkillDashboard() {
   const native = isDesktop()
@@ -458,7 +457,6 @@ export default function SkillDashboard() {
               <details className="workspace-extra">
                 <summary>其他來源</summary>
                 <div className="workspace-actions">
-                  <button className="button outline" disabled={loading} onClick={() => showLibrary(exampleSkills, '內建範例', 'examples')}>載入範例</button>
                   {!native && <button className="button outline" disabled={loading} onClick={() => filePicker.current?.click()}>開啟單檔</button>}
                   {importsAvailable && <button className="button outline" disabled={loading} onClick={() => {
                     setGithubError('')
@@ -474,7 +472,7 @@ export default function SkillDashboard() {
           <div>
             <h2 id="library-title">{view === 'imports' ? '我的 Skill' : view === 'archived' ? '已封存的 Skill' : 'Skill 資料庫'}</h2>
           </div>
-          {origin && (view === 'source' || view === 'examples') && (
+          {origin && view === 'source' && (
             <div className="source-info">
               <span>目前來源</span>
               <strong>{origin}</strong>

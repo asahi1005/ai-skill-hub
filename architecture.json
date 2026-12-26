@@ -291,12 +291,10 @@
       "description": "在瀏覽器內唯讀掃描使用者明確選取的資料夾或單一 SKILL.md，預設維持空白。",
       "files": [
         "src/features/skills/browserScan.ts",
-        "src/features/skills/examples.ts",
         "tests/browser-scan.test.mjs"
       ],
       "fileNotes": {
         "src/features/skills/browserScan.ts": "從使用者選取的資料夾定位 SKILL.md、解析 YAML，並產生唯讀索引。",
-        "src/features/skills/examples.ts": "提供可透過同一解析器載入的內建 Skill 範例。",
         "tests/browser-scan.test.mjs": "驗證中繼資料解析、異常文件及本機檔案掃描行為。"
       },
       "dependsOn": [
@@ -857,14 +855,6 @@
     },
     {
       "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/skills/browserScan.ts"
-    },
-    {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/skills/examples.ts"
-    },
-    {
-      "from": "src/features/skills/examples.ts",
       "to": "src/features/skills/browserScan.ts"
     },
     {

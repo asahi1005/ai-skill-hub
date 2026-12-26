@@ -137,7 +137,9 @@ try {
   await app.waitText('consent-fixture')
   assert.equal(await app.run("document.querySelector('.workspace-menu').open"), false)
   await app.openGroup('管理工具')
-  console.log('The desktop starts with a collapsed sidebar and scans known folders only after confirmation.')
+  await app.openGroup('其他來源')
+  assert.equal(await app.run("Array.from(document.querySelectorAll('button')).some(button => /載入(範例|測試)/.test(button.textContent))"), false)
+  console.log('The desktop starts with a collapsed sidebar, has no sample loader, and scans only after confirmation.')
 
   await app.click('監控變更')
   await app.waitText('允許持續監控 Skill 變更？')
