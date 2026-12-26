@@ -7,6 +7,7 @@ import { canDetectSkills, scanAfterConsent, scanLocations } from './scanConsent'
 import { canUseImportLibrary, readImportedSkills, saveImportedSkill } from './skillImports'
 import { desktop, desktopError, isDesktop, platformNames, type DesktopSkill } from './client'
 import NativeSkillControls from './NativeSkillControls'
+import StaticScanPanel from './StaticScanPanel'
 import NativeVersionControls from './NativeVersionControls'
 import SkillEditor from './SkillEditor'
 import SkillFilters, { SkillOrganizationForm } from './SkillFilters'
@@ -514,6 +515,7 @@ export default function SkillDashboard() {
                     }} />
                   )}
                   {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}-${deploymentRevision}`} skillId={selectedId} />}
+                  {selectedId !== undefined && <StaticScanPanel key={`static-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
                   {selected.issues.length > 0 && (
                     <ul className="issues" aria-label="格式檢查結果">
                       {selected.issues.map(issue => <li key={issue}>{issue}</li>)}

@@ -372,7 +372,8 @@
         "src/features/skills/NativeSkillControls.tsx",
         "e2e/desktop.mjs",
         "src/features/skills/NativeSyncControls.tsx",
-        "src/features/skills/NativeVersionControls.tsx"
+        "src/features/skills/NativeVersionControls.tsx",
+        "src/features/skills/StaticScanPanel.tsx"
       ],
       "fileNotes": {
         "src/features/skills/SkillDashboard.tsx": "顯示 Skill 清單及平台狀態。",
@@ -380,7 +381,8 @@
         "src/features/skills/NativeSkillControls.tsx": "選擇安裝目標，執行部署管理及備份還原。",
         "e2e/desktop.mjs": "以隔離目錄驗證 Windows 桌面介面到 SQLite 與安裝檔案的完整流程。",
         "src/features/skills/NativeSyncControls.tsx": "預覽所選平台的同步結果及確認安裝。",
-        "src/features/skills/NativeVersionControls.tsx": "顯示匯入庫版本、GitHub 更新預覽與回退操作。"
+        "src/features/skills/NativeVersionControls.tsx": "顯示匯入庫版本、GitHub 更新預覽與回退操作。",
+        "src/features/skills/StaticScanPanel.tsx": "掃描匯入庫目前版本並定位需檢視的檔案和行數。"
       },
       "dependsOn": [
         "dashboard-ipc",
@@ -494,15 +496,19 @@
         "src-tauri/src/security/permissions.rs",
         "src-tauri/src/security/provenance.rs",
         "src-tauri/src/security/security_diff.rs",
-        "src-tauri/src/security/risk.rs"
+        "src-tauri/src/security/risk.rs",
+        "src-tauri/src/security/mod.rs",
+        "src-tauri/src/security/static_scan/tests.rs"
       ],
       "fileNotes": {
-        "src-tauri/src/security/static_scan.rs": "以規則分析 Skill 本文和附帶程式的可疑行為。",
+        "src-tauri/src/security/static_scan.rs": "唯讀檢查已匯入 Skill 套件中的腳本、程式檔及可能的敏感資料。",
         "src-tauri/src/security/prompt_injection.rs": "辨識 Skill 文字中可能越權的提示或指令。",
         "src-tauri/src/security/permissions.rs": "推定檔案、網路及 Shell 的存取需求。",
         "src-tauri/src/security/provenance.rs": "驗證來源、版本和雜湊完整性。",
         "src-tauri/src/security/security_diff.rs": "比較更新前後新增或移除的安全發現。",
-        "src-tauri/src/security/risk.rs": "彙整安全發現與權限資料成風險等級。"
+        "src-tauri/src/security/risk.rs": "彙整安全發現與權限資料成風險等級。",
+        "src-tauri/src/security/mod.rs": "公開 Skill 防禦性掃描介面。",
+        "src-tauri/src/security/static_scan/tests.rs": "以合成套件驗證規則、掃描上限及敏感值遮蔽。"
       },
       "dependsOn": [
         "discovery",
@@ -1278,6 +1284,34 @@
     },
     {
       "from": "src/features/profiles/ProfileSwitcher.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/security/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/security/mod.rs",
+      "to": "src-tauri/src/security/static_scan.rs"
+    },
+    {
+      "from": "src-tauri/src/security/static_scan.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src-tauri/src/security/static_scan/tests.rs",
+      "to": "src-tauri/src/security/static_scan.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/security/static_scan.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/StaticScanPanel.tsx"
+    },
+    {
+      "from": "src/features/skills/StaticScanPanel.tsx",
       "to": "src/features/skills/client.ts"
     }
   ]

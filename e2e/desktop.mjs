@@ -290,6 +290,23 @@ try {
   await app.click('關閉', 'dialog[open]')
   console.log('Desktop saves and previews a workspace profile, then applies it to the selected platforms.')
 
+  const syntheticValue = 'fixture-credential-90210'
+  await writeFile(join(source, '.env'), ['api', 'key'].join('_') + '=' + syntheticValue + '\n')
+  await writeFile(join(source, 'helper.py'), 'import subprocess\n')
+  await app.click('輸入 Skill 路徑')
+  await app.fill('dialog[open] input', source)
+  await app.click('讀取路徑', 'dialog[open]')
+  await app.click('加入匯入庫')
+  await app.waitText('已將 desktop-fixture 存入匯入庫')
+  await app.click('開啟匯入庫')
+  await app.waitText('4 個套件檔案')
+  await app.click('靜態掃描')
+  await app.waitText('可能寫入明文憑證')
+  await app.waitText('腳本或可執行附件')
+  await app.waitText('helper.py · 第 1 行')
+  assert.equal(await app.run(`document.querySelector('.static-findings').innerText.includes(${JSON.stringify(syntheticValue)})`), false)
+  console.log('Desktop scans an imported package and locates review signals without revealing fixture values.')
+
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {
     await app.click('從 GitHub 匯入')

@@ -186,19 +186,20 @@ impl SkillCatalog {
         Ok(skills)
     }
 
-    pub(crate) fn package_preview(&self, id: i64) -> Result<(String, u32), CatalogError> {
+    pub(crate) fn package_preview(
+        &self,
+        id: i64,
+    ) -> Result<(String, u32, Option<i64>), CatalogError> {
         let connection = self.lock()?;
-        let source: Option<Vec<u8>> = connection.query_row(
-            "SELECT contents FROM skill_package_entries WHERE skill_id = ?1 AND relative_path = 'SKILL.md'",
-            [id], |row| row.get(0),
-        ).optional()?.flatten();
-        let count = connection.query_row(
-            "SELECT count(*) FROM skill_package_entries WHERE skill_id = ?1 AND contents IS NOT NULL",
-            [id], |row| row.get(0),
-        )?;
+        let (source, count, version): (Option<Vec<u8>>, u32, Option<i64>) = connection.query_row(
+            "SELECT (SELECT contents FROM skill_package_entries WHERE skill_id = ?1 AND relative_path = 'SKILL.md'),
+                    (SELECT count(*) FROM skill_package_entries WHERE skill_id = ?1 AND contents IS NOT NULL),
+                    active_version_id FROM skills WHERE id = ?1",
+            [id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).optional()?.unwrap_or_default();
         let text = String::from_utf8(source.unwrap_or_default())
             .map_err(|_| CatalogError::InvalidStoredValue("manifest encoding"))?;
-        Ok((text, count))
+        Ok((text, count, version))
     }
 
     pub fn record_deployment(

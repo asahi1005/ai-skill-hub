@@ -26,6 +26,7 @@
     "allow-hub-profiles",
     "allow-hub-profile-save",
     "allow-hub-profile-preview",
-    "allow-hub-profile-apply"
+    "allow-hub-profile-apply",
+    "allow-hub-static-scan"
   ]
 }

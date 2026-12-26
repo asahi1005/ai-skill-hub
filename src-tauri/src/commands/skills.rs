@@ -31,6 +31,7 @@ use crate::{
     platform::{
         detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
     },
+    security::static_scan::{scan_saved_skill, StaticReport},
     storage::{
         EditorSnapshot, Organization, Profile, ProfileSelection, SkillBackup, SkillCatalog,
         VersionHistory,
@@ -498,6 +499,8 @@ pub struct SkillView {
     #[serde(skip_serializing_if = "Option::is_none")]
     file_count: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    active_version_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     organization: Option<Organization>,
 }
 
@@ -517,6 +520,7 @@ impl SkillView {
             preview_id: None,
             commit: None,
             file_count: None,
+            active_version_id: None,
             organization: None,
         }
     }
@@ -819,15 +823,33 @@ pub async fn hub_skill(
                 .map_err(error_text)?
                 .ok_or("匯入庫中找不到 Skill。")?,
         );
-        let (text, count) = hub.catalog.package_preview(skill_id).map_err(error_text)?;
+        let (text, count, version) = hub.catalog.package_preview(skill_id).map_err(error_text)?;
         view.source = text;
         view.file_count = Some(count);
+        view.active_version_id = version;
         view.commit = hub
             .catalog
             .github_package_commit(skill_id)
             .map_err(error_text)?;
         view.catalog_id = Some(skill_id);
         Ok(view)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct StaticScanView {
+    report: StaticReport,
+}
+
+#[tauri::command]
+pub async fn hub_static_scan(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+) -> Result<StaticScanView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let report = scan_saved_skill(&hub.catalog, skill_id).map_err(error_text)?;
+        Ok(StaticScanView { report })
     })
     .await
 }

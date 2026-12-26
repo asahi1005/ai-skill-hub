@@ -17,7 +17,18 @@ export interface DesktopSkill extends ImportableSkill {
   previewId?: string
   commit?: string
   fileCount?: number
+  activeVersionId?: number
   organization?: SkillOrganization
+}
+
+export type StaticScanRule = 'program-file' | 'script-file' | 'process-launch' | 'dynamic-code' | 'credential-file' | 'private-key-material' | 'credential-assignment'
+
+export interface StaticScanReport {
+  version: number | null
+  files: number
+  textScanned: number
+  findings: { rule: StaticScanRule; path: string; line: number | null }[]
+  truncated: boolean
 }
 
 export interface SkillOrganization {
@@ -136,6 +147,7 @@ export const desktop = {
   },
   library: () => invoke<DesktopSkill[]>('hub_library'),
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
+  staticScan: async (skillId: number) => (await invoke<{ report: StaticScanReport }>('hub_static_scan', { skillId })).report,
   classify: async (skillId: number, organization: SkillOrganization) => (await invoke<{ organization: SkillOrganization }>('hub_classify', { skillId, request: { organization } })).organization,
   dependencies: async (skillId: number) => (await invoke<{ issues: DependencyIssue[] }>('hub_dependencies', { skillId })).issues,
   profiles: () => invoke<{ profiles: WorkProfile[]; lastApplied: number | null }>('hub_profiles'),

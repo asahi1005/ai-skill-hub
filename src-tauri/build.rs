@@ -26,6 +26,7 @@ fn main() {
             "hub_profile_save",
             "hub_profile_preview",
             "hub_profile_apply",
+            "hub_static_scan",
         ]),
     ))
     .expect("failed to build the desktop command permissions");
