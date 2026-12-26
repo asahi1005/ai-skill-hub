@@ -2,7 +2,7 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::domain::skill::SkillManifest;
+use crate::domain::skill::{SkillManifest, SkillSource};
 
 use super::{read_package_entries, read_skill, CatalogError, PackageEntry, SkillCatalog};
 
@@ -14,6 +14,8 @@ pub(crate) enum VersionError {
     MissingVersion,
     #[error("選用版本已變更，請重新查看版本或檢查更新。")]
     Changed,
+    #[error("目前只支援編輯從本機匯入的套件。")]
+    NotLocal,
     #[error(transparent)]
     Catalog(#[from] CatalogError),
 }
@@ -40,13 +42,64 @@ struct VersionSummary {
     file_count: u32,
 }
 
+#[derive(PartialEq, Eq)]
 pub(crate) struct UpdateBasis {
     pub manifest: SkillManifest,
     pub active: Option<i64>,
     pub commit: Option<String>,
 }
 
+#[derive(Serialize)]
+pub(crate) struct EditorSnapshot {
+    active: i64,
+    source: String,
+}
+
 impl SkillCatalog {
+    pub(crate) fn editor_snapshot(&self, id: i64) -> Result<EditorSnapshot, VersionError> {
+        let connection = self.lock()?;
+        let (version, source): (i64, Vec<u8>) = connection.query_row(
+            "SELECT version.id, entry.contents FROM skills
+             JOIN skill_package_versions version ON version.id = skills.active_version_id AND version.skill_id = skills.id
+             JOIN skill_version_entries entry ON entry.version_id = version.id
+             WHERE skills.id = ?1 AND skills.source_kind = 'local' AND entry.relative_path = 'SKILL.md' AND entry.contents IS NOT NULL",
+            [id], |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional()?.ok_or(VersionError::MissingVersion)?;
+        let source = String::from_utf8(source)
+            .map_err(|_| CatalogError::InvalidStoredValue("manifest encoding"))?;
+        Ok(EditorSnapshot {
+            active: version,
+            source,
+        })
+    }
+
+    pub(crate) fn save_manifest_edit(
+        &self,
+        id: i64,
+        expected: &UpdateBasis,
+        manifest: &SkillManifest,
+        source: &str,
+    ) -> Result<(), VersionError> {
+        let mut connection = self.lock()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if !matches!(expected.manifest.source, SkillSource::Local(_)) {
+            return Err(VersionError::NotLocal);
+        }
+        if expected.active.is_none() {
+            return Err(VersionError::MissingVersion);
+        }
+        confirm_basis(&tx, id, expected, manifest)?;
+        let mut entries = read_package_entries(&tx, id)?;
+        let entry = entries
+            .iter_mut()
+            .find(|entry| entry.relative_path == "SKILL.md" && entry.contents.is_some())
+            .ok_or(VersionError::MissingVersion)?;
+        entry.contents = Some(source.as_bytes().to_vec());
+        record_version(&tx, id, manifest, &entries, None)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub(crate) fn versions(&self, id: i64) -> Result<VersionHistory, VersionError> {
         let mut connection = self.lock()?;
         let tx = connection.transaction()?;
@@ -93,15 +146,7 @@ impl SkillCatalog {
         manifest.validate().map_err(CatalogError::from)?;
         let mut connection = self.lock()?;
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let actual = basis(&tx, id)?;
-        if actual.active != expected.active
-            || actual.manifest != expected.manifest
-            || actual.commit != expected.commit
-            || manifest.source != expected.manifest.source
-            || manifest.name != expected.manifest.name
-        {
-            return Err(VersionError::Changed);
-        }
+        confirm_basis(&tx, id, expected, manifest)?;
         record_version(&tx, id, manifest, entries, Some(commit))?;
         tx.commit()?;
         Ok(())
@@ -218,6 +263,21 @@ fn active_version(connection: &Connection, id: i64) -> Result<Option<i64>, Versi
         )
         .optional()?
         .ok_or(VersionError::MissingSkill)
+}
+
+fn confirm_basis(
+    connection: &Connection,
+    id: i64,
+    expected: &UpdateBasis,
+    manifest: &SkillManifest,
+) -> Result<(), VersionError> {
+    if &basis(connection, id)? != expected
+        || manifest.source != expected.manifest.source
+        || manifest.name != expected.manifest.name
+    {
+        return Err(VersionError::Changed);
+    }
+    Ok(())
 }
 
 fn basis(connection: &Connection, id: i64) -> Result<UpdateBasis, VersionError> {

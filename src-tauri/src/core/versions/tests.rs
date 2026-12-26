@@ -190,3 +190,51 @@ fn rollback_rejects_other_skills_versions_and_an_outdated_selection() {
     ));
     assert_eq!(imported_bytes(&catalog, first_id), [3]);
 }
+
+#[test]
+fn editing_a_local_manifest_preserves_original_files_and_checks_concurrent_versions() {
+    let temp = tempdir().unwrap();
+    let catalog = SkillCatalog::open(":memory:").unwrap();
+    let dir = write_local(temp.path(), "Original version", &[0, 255]);
+    let original = fs::read(dir.join("SKILL.md")).unwrap();
+    let id = import_local_folder(&catalog, &dir).unwrap();
+    let first = active(&catalog, id);
+    let updated = "---\nname: weekly-digest\ndescription: New description\n---\n";
+    assert!(matches!(
+        edit_local_manifest(&catalog, id, first, "invalid"),
+        Err(EditError::Parse(_))
+    ));
+    assert_eq!(active(&catalog, id), first);
+    edit_local_manifest(&catalog, id, first, updated).unwrap();
+    let second = active(&catalog, id);
+    assert_ne!(first, second);
+    assert!(matches!(
+        edit_local_manifest(&catalog, id, first, updated),
+        Err(EditError::Version(VersionError::Changed))
+    ));
+    assert_eq!(
+        catalog.skill(id).unwrap().unwrap().description,
+        "New description"
+    );
+    assert_eq!(imported_bytes(&catalog, id), [0, 255]);
+    assert!(catalog
+        .package_entries(id)
+        .unwrap()
+        .iter()
+        .any(|entry| entry.relative_path == "empty-dir" && entry.contents.is_none()));
+    assert_eq!(fs::read(dir.join("SKILL.md")).unwrap(), original);
+    assert_eq!(
+        history(&catalog, id)["versions"].as_array().unwrap().len(),
+        2
+    );
+    rollback(&catalog, id, Some(second), first).unwrap();
+    assert_eq!(
+        catalog.skill(id).unwrap().unwrap().description,
+        "Original version"
+    );
+    let remote = save_github_package(&catalog, &github('a', 1)).unwrap();
+    assert!(matches!(
+        edit_local_manifest(&catalog, remote, active(&catalog, remote), updated),
+        Err(EditError::Version(VersionError::NotLocal))
+    ));
+}

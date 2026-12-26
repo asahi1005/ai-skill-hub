@@ -418,13 +418,15 @@
         "src-tauri/src/core/watcher.rs",
         "src-tauri/src/core/catalog.rs",
         "src/features/skills/SkillEditor.tsx",
-        "src/features/skills/SkillFilters.tsx"
+        "src/features/skills/SkillFilters.tsx",
+        "src-tauri/src/core/watcher/tests.rs"
       ],
       "fileNotes": {
-        "src-tauri/src/core/watcher.rs": "偵測本機 Skill 目錄變更並觸發索引更新。",
+        "src-tauri/src/core/watcher.rs": "重掃使用者授權的範圍，辨識 Skill 清單與檔案內容的變更。",
         "src-tauri/src/core/catalog.rs": "管理 Skill 的分類、標籤、搜尋與收藏。",
-        "src/features/skills/SkillEditor.tsx": "提供 SKILL.md 編輯介面與儲存回饋。",
-        "src/features/skills/SkillFilters.tsx": "提供標籤、搜尋及收藏的篩選介面。"
+        "src/features/skills/SkillEditor.tsx": "編輯匯入庫中的本機 SKILL.md，驗證內容並保存為套件版本。",
+        "src/features/skills/SkillFilters.tsx": "提供標籤、搜尋及收藏的篩選介面。",
+        "src-tauri/src/core/watcher/tests.rs": "驗證指定範圍內的新增、修改、移除與監控錯誤。"
       },
       "dependsOn": [
         "dashboard",
@@ -1176,6 +1178,30 @@
     },
     {
       "from": "src/features/skills/NativeVersionControls.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/watcher.rs"
+    },
+    {
+      "from": "src-tauri/src/core/watcher.rs",
+      "to": "src-tauri/src/core/discovery.rs"
+    },
+    {
+      "from": "src-tauri/src/core/watcher/tests.rs",
+      "to": "src-tauri/src/core/watcher.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/watcher.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/SkillEditor.tsx"
+    },
+    {
+      "from": "src/features/skills/SkillEditor.tsx",
       "to": "src/features/skills/client.ts"
     }
   ]

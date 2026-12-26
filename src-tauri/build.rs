@@ -15,6 +15,11 @@ fn main() {
             "hub_version_rollback",
             "hub_update_check",
             "hub_update_apply",
+            "hub_watch_start",
+            "hub_watch_poll",
+            "hub_watch_stop",
+            "hub_editor_load",
+            "hub_editor_save",
         ]),
     ))
     .expect("failed to build the desktop command permissions");

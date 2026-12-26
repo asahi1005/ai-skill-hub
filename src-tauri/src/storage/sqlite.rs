@@ -26,7 +26,7 @@ pub(crate) use installations::same_deployed_entries;
 pub use installations::InstallationError;
 pub(crate) use lifecycle::LifecycleAction;
 pub use lifecycle::LifecycleError;
-pub(crate) use versions::{UpdateBasis, VersionError, VersionHistory};
+pub(crate) use versions::{EditorSnapshot, UpdateBasis, VersionError, VersionHistory};
 
 #[derive(Debug, Error)]
 pub enum CatalogError {

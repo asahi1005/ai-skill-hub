@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::{
     core::{
-        discovery::{discover_skill_file, discover_skills, DiscoveryReport},
+        discovery::DiscoveryReport,
         import::{import_local_folder, save_github_package},
         installation::install_skill,
         lifecycle::{
@@ -21,14 +21,15 @@ use crate::{
         parser::parse_skill,
         sync::{apply_sync, preview_sync, SyncPlan, SyncRow},
         updates::{apply_update, check_update, CheckOutcome, CheckedUpdate},
-        versions::rollback,
+        versions::{edit_local_manifest, rollback},
+        watcher::{FileWatch, ScanScope},
     },
     domain::skill::{DeploymentState, SkillManifest, SkillSource},
     integrations::github::{fetch_public_skill, GitHubPackage},
     platform::{
         detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
     },
-    storage::{SkillBackup, SkillCatalog, VersionHistory},
+    storage::{EditorSnapshot, SkillBackup, SkillCatalog, VersionHistory},
 };
 
 pub struct DesktopEnvironment {
@@ -77,6 +78,7 @@ pub struct DesktopHub {
     github_preview: Mutex<Option<(Uuid, GitHubPackage)>>,
     sync_preview: Mutex<Option<PendingSync>>,
     checked_update: Mutex<Option<(Uuid, Box<CheckedUpdate>)>>,
+    watch: Mutex<Option<(Uuid, FileWatch)>>,
 }
 
 impl DesktopHub {
@@ -87,6 +89,7 @@ impl DesktopHub {
             github_preview: Mutex::new(None),
             sync_preview: Mutex::new(None),
             checked_update: Mutex::new(None),
+            watch: Mutex::new(None),
         }
     }
 
@@ -96,6 +99,13 @@ impl DesktopHub {
             None,
             self.environment.codex_home.as_deref(),
         )
+    }
+
+    fn scan_scope(&self, path: Option<&str>) -> Result<ScanScope, String> {
+        match path {
+            Some(path) => ScanScope::selected(Path::new(path)),
+            None => Ok(ScanScope::Roots(self.known_roots())),
+        }
     }
 
     fn target<'a>(&'a self, request: &'a TargetRequest) -> Result<InstallationTarget<'a>, String> {
@@ -395,72 +405,132 @@ pub fn hub_locations(hub: State<'_, Arc<DesktopHub>>) -> Vec<ScanLocation> {
         .collect()
 }
 
+fn scan_response(report: &DiscoveryReport) -> ScanResponse {
+    let skills = report
+        .skills
+        .iter()
+        .map(|skill| {
+            let mut view = SkillView::new(skill.manifest.clone());
+            view.source = skill.source_text.clone();
+            view.platforms = skill.owners.iter().map(|owner| owner.platform).collect();
+            view.local_folder = skill.path.parent().map(Path::to_path_buf);
+            view
+        })
+        .collect();
+    ScanResponse {
+        skills,
+        notices: report
+            .issues
+            .iter()
+            .map(|issue| format!("{}　{}", issue.path.display(), issue.error))
+            .collect(),
+        detected: Vec::new(),
+    }
+}
+
 #[tauri::command]
 pub async fn hub_scan(
     hub: State<'_, Arc<DesktopHub>>,
     path: Option<String>,
 ) -> Result<ScanResponse, String> {
     on_worker(hub.inner().clone(), move |hub| {
-        let report = if let Some(path) = &path {
-            let selected = Path::new(path);
-            if !selected.is_absolute() {
-                return Err("請輸入資料夾或 SKILL.md 的絕對路徑。".into());
-            }
-            if selected.file_name().is_some_and(|name| name == "SKILL.md") {
-                DiscoveryReport {
-                    skills: discover_skill_file(selected)
-                        .map_err(error_text)?
-                        .into_iter()
-                        .collect(),
-                    issues: Vec::new(),
-                }
-            } else {
-                if !selected.is_dir() {
-                    return Err("找不到所選的資料夾。".into());
-                }
-                discover_skills(&[SkillRoot {
-                    path: selected.to_path_buf(),
-                    owners: BTreeSet::new(),
-                }])
-            }
-        } else {
-            discover_skills(&hub.known_roots())
-        };
-        let skills = report
-            .skills
-            .into_iter()
-            .map(|skill| {
-                let mut view = SkillView::new(skill.manifest);
-                view.source = skill.source_text;
-                view.platforms = skill
-                    .owners
-                    .into_iter()
-                    .map(|owner| owner.platform)
-                    .collect();
-                view.local_folder = skill.path.parent().map(Path::to_path_buf);
-                view
-            })
-            .collect();
-        let detected = if path.is_none() {
+        let report = hub.scan_scope(path.as_deref())?.read();
+        let mut response = scan_response(&report);
+        if path.is_none() {
             let paths = env::var_os("PATH")
                 .map(|value| env::split_paths(&value).collect::<Vec<_>>())
                 .unwrap_or_default();
-            detect_on_path(&paths)
+            response.detected = detect_on_path(&paths)
                 .into_iter()
                 .map(|tool| tool.platform)
-                .collect()
-        } else {
-            Vec::new()
-        };
-        Ok(ScanResponse {
-            skills,
-            notices: report
-                .issues
-                .into_iter()
-                .map(|issue| format!("{}　{}", issue.path.display(), issue.error))
-                .collect(),
-            detected,
+                .collect();
+        }
+        Ok(response)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct WatchStarted {
+    token: String,
+    scan: ScanResponse,
+}
+
+#[tauri::command]
+pub async fn hub_watch_start(
+    hub: State<'_, Arc<DesktopHub>>,
+    path: Option<String>,
+) -> Result<WatchStarted, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let watch = FileWatch::start(hub.scan_scope(path.as_deref())?);
+        let id = Uuid::new_v4();
+        let scan = scan_response(watch.current());
+        *hub.watch.lock().map_err(error_text)? = Some((id, watch));
+        Ok(WatchStarted {
+            token: id.to_string(),
+            scan,
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_watch_poll(
+    hub: State<'_, Arc<DesktopHub>>,
+    token: String,
+) -> Result<Option<ScanResponse>, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let token = Uuid::parse_str(&token).map_err(error_text)?;
+        let mut slot = hub.watch.lock().map_err(error_text)?;
+        let (_, watch) = slot
+            .as_mut()
+            .filter(|(id, _)| *id == token)
+            .ok_or("監控已結束。")?;
+        Ok(watch.refresh().map(scan_response))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct EditorView {
+    draft: EditorSnapshot,
+}
+
+#[tauri::command]
+pub async fn hub_watch_stop(hub: State<'_, Arc<DesktopHub>>, token: String) -> Result<(), String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let token = Uuid::parse_str(&token).map_err(error_text)?;
+        let mut slot = hub.watch.lock().map_err(error_text)?;
+        if slot.as_ref().is_some_and(|(id, _)| *id == token) {
+            *slot = None;
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_editor_load(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+) -> Result<EditorView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        Ok(EditorView {
+            draft: hub.catalog.editor_snapshot(skill_id).map_err(error_text)?,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_editor_save(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    active: i64,
+    source: String,
+) -> Result<(), String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        edit_local_manifest(&hub.catalog, skill_id, active, &source).map_err(error_text)
     })
     .await
 }

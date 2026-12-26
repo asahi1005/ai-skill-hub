@@ -15,6 +15,11 @@
     "allow-hub-version-history",
     "allow-hub-version-rollback",
     "allow-hub-update-check",
-    "allow-hub-update-apply"
+    "allow-hub-update-apply",
+    "allow-hub-watch-start",
+    "allow-hub-watch-poll",
+    "allow-hub-watch-stop",
+    "allow-hub-editor-load",
+    "allow-hub-editor-save"
   ]
 }

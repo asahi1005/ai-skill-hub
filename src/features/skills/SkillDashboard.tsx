@@ -8,6 +8,7 @@ import { canUseImportLibrary, readImportedSkills, saveImportedSkill } from './sk
 import { desktop, desktopError, isDesktop, platformNames, type DesktopSkill } from './client'
 import NativeSkillControls from './NativeSkillControls'
 import NativeVersionControls from './NativeVersionControls'
+import SkillEditor from './SkillEditor'
 
 type Filter = 'all' | 'attention'
 type LibraryView = 'source' | 'examples' | 'imports'
@@ -30,11 +31,15 @@ export default function SkillDashboard() {
   const [locationError, setLocationError] = useState('')
   const [detail, setDetail] = useState<DesktopSkill>()
   const [detailError, setDetailError] = useState<{ id: number; text: string }>()
+  const [watchScope, setWatchScope] = useState<{ path?: string }>()
+  const [watchToken, setWatchToken] = useState<string>()
+  const [historyRevision, setHistoryRevision] = useState(0)
   const folderPicker = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const permissionDialog = useRef<HTMLDialogElement>(null)
   const githubDialog = useRef<HTMLDialogElement>(null)
   const localDialog = useRef<HTMLDialogElement>(null)
+  const watchDialog = useRef<HTMLDialogElement>(null)
   const native = isDesktop()
   const detectionAvailable = native || canDetectSkills()
   const importsAvailable = native || canUseImportLibrary()
@@ -62,6 +67,42 @@ export default function SkillDashboard() {
     return () => { cancelled = true }
   }, [summary, selectedId])
 
+  useEffect(() => {
+    if (!watchToken) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll(token: string) {
+      try {
+        const scan = await desktop.pollWatch(token)
+        if (cancelled) return
+        if (scan) {
+          setSkills(scan.skills)
+          setNotices(scan.notices)
+          setMessage('偵測到 Skill 變更，已重新整理清單。')
+        }
+        timer = setTimeout(() => void poll(token), 3000)
+      } catch (error) {
+        if (!cancelled) {
+          setWatchToken(undefined)
+          setNotices([desktopError(error, '監控已停止。')])
+        }
+      }
+    }
+    timer = setTimeout(() => void poll(watchToken), 3000)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      void desktop.stopWatch(watchToken).catch(() => {})
+    }
+  }, [watchToken])
+
+  function refreshCatalogItem(id: number) {
+    void desktop.skill(id).then(next => {
+      setDetail(next)
+      setSkills(items => items.map(skill => skill.catalogId === id ? next : skill))
+    }, error => setDetailError({ id, text: desktopError(error, '無法重新讀取 Skill 詳情。') }))
+  }
+
   function showLibrary(next: DesktopSkill[], label: string | null, nextView: LibraryView = 'source') {
     setSkills(next)
     setOrigin(label)
@@ -73,6 +114,8 @@ export default function SkillDashboard() {
     setMessage('')
     setDetail(undefined)
     setDetailError(undefined)
+    setWatchScope(undefined)
+    setWatchToken(undefined)
   }
 
   async function openImports() {
@@ -142,6 +185,7 @@ export default function SkillDashboard() {
       if (native) {
         const result = await desktop.scan()
         showLibrary(result.skills, '常用位置偵測')
+        setWatchScope({})
         setNotices(result.notices)
         if (result.detected.length) setMessage(`找到工具　${result.detected.map(platform => platformNames[platform]).join('、')}`)
       } else {
@@ -173,10 +217,28 @@ export default function SkillDashboard() {
     try {
       const result = await desktop.scan(path)
       showLibrary(result.skills, path)
+      setWatchScope({ path })
       setNotices(result.notices)
       localDialog.current?.close()
     } catch (error) {
       setLocalError(desktopError(error, '無法讀取這個路徑。'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function startWatch() {
+    if (!watchScope || loading || !watchDialog.current?.open) return
+    watchDialog.current.close()
+    setLoading(true)
+    try {
+      const started = await desktop.startWatch(watchScope.path)
+      setSkills(started.scan.skills)
+      setNotices(started.scan.notices)
+      setWatchToken(started.token)
+      setMessage('已開始監控目前來源。')
+    } catch (error) {
+      setNotices([desktopError(error, '無法開始監控。')])
     } finally {
       setLoading(false)
     }
@@ -236,6 +298,18 @@ export default function SkillDashboard() {
           onChange={event => void openLocalFiles(event, false)}
         />
       </header>
+
+      {native && (
+        <dialog ref={watchDialog} className="panel permission-dialog" aria-labelledby="watch-title">
+          <h2 id="watch-title">允許持續監控 Skill 變更？</h2>
+          <p>{origin}</p>
+          <p>留在目前來源時，每 3 秒重新讀取授權範圍內的 SKILL.md 並更新清單。</p>
+          <div className="dialog-actions">
+            <button type="button" className="button outline" onClick={() => watchDialog.current?.close()}>取消</button>
+            <button type="button" className="button primary" onClick={() => void startWatch()}>允許監控</button>
+          </div>
+        </dialog>
+      )}
 
       {native && (
         <dialog ref={localDialog} className="panel permission-dialog" aria-labelledby="local-title" onCancel={event => { if (loading) event.preventDefault() }}>
@@ -315,6 +389,9 @@ export default function SkillDashboard() {
             <div className="source-info">
               <span>目前來源</span>
               <strong>{origin}</strong>
+              {watchScope && (watchToken
+                ? <button type="button" className="clear-source" onClick={() => { setWatchToken(undefined); setMessage('已停止監控。') }}>停止監控</button>
+                : <button type="button" className="clear-source" disabled={loading} onClick={() => watchDialog.current?.showModal()}>監控變更</button>)}
               <button className="clear-source" disabled={loading} onClick={() => showLibrary([], null)}>清除結果</button>
             </div>
           )}
@@ -404,16 +481,17 @@ export default function SkillDashboard() {
                   {detailError && detailError.id === selectedId && <p className="issues" role="alert">{detailError.text}</p>}
                   {selectedId !== undefined && (
                     <NativeVersionControls
-                      key={`versions-${selectedId}`}
+                      key={`versions-${selectedId}-${historyRevision}`}
                       skillId={selectedId}
                       canCheckUpdate={selected.path.startsWith('https://github.com/')}
-                      onChanged={() => {
-                        void desktop.skill(selectedId).then(next => {
-                          setDetail(next)
-                          setSkills(items => items.map(skill => skill.catalogId === selectedId ? next : skill))
-                        }, error => setDetailError({ id: selectedId, text: desktopError(error, '無法重新讀取 Skill 詳情。') }))
-                      }}
+                      onChanged={() => refreshCatalogItem(selectedId)}
                     />
+                  )}
+                  {selectedId !== undefined && !selected.path.startsWith('https://github.com/') && selected.source && (
+                    <SkillEditor key={`editor-${selectedId}`} skillId={selectedId} onSaved={() => {
+                      setHistoryRevision(revision => revision + 1)
+                      refreshCatalogItem(selectedId)
+                    }} />
                   )}
                   {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}`} skillId={selectedId} />}
                   {selected.issues.length > 0 && (

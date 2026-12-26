@@ -94,7 +94,7 @@ async function launch(root, index) {
     run,
     waitText: (label, timeout) => until(() => run(`document.body.innerText.includes(${JSON.stringify(label)})`), label, timeout),
     click: (label, area) => until(() => run(`(() => { const btn = ${button(label, area)}; if (!btn) return false; btn.click(); return true })()`), label),
-    fill: (selector, value) => run(`(() => { const input = document.querySelector(${JSON.stringify(selector)}); if (!input) throw Error('Input unavailable'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`),
+    fill: (selector, value) => run(`(() => { const input = document.querySelector(${JSON.stringify(selector)}); if (!input) throw Error('Input unavailable'); const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`),
     select: (label, value) => run(`(() => { const select = Array.from(document.querySelectorAll('.target-form label')).find(label => label.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector('select'); if (!select) throw Error('Select unavailable'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`),
     check: (label) => run(`(() => { const checkbox = Array.from(document.querySelectorAll('dialog[open] .sync-platforms label')).find(label => label.textContent.trim() === ${JSON.stringify(label)})?.querySelector('input'); if (!checkbox) throw Error('Checkbox unavailable'); if (!checkbox.checked) checkbox.click(); })()`),
     chooseSkill: (name) => until(() => run(`(() => { const row = Array.from(document.querySelectorAll('.skill-row')).find(row => row.querySelector('strong')?.textContent === ${JSON.stringify(name)}); if (!row) return false; row.click(); return true })()`), name),
@@ -130,6 +130,18 @@ try {
   await app.click('允許掃描', 'dialog[open]')
   await app.waitText('consent-fixture')
   console.log('Desktop starts empty and scans known folders only after confirmation.')
+
+  await app.click('監控變更')
+  await app.waitText('允許持續監控 Skill 變更？')
+  await app.click('允許監控', 'dialog[open]')
+  await app.waitText('已開始監控目前來源。')
+  const monitored = await fixture(join(root, '.claude', 'skills'), 'monitored-fixture', Uint8Array.of(7))
+  await app.waitText('monitored-fixture')
+  await writeFile(join(monitored, 'SKILL.md'), '---\nname: monitored-fixture\ndescription: Monitored description changed\n---\n')
+  await app.waitText('Monitored description changed')
+  await app.click('停止監控')
+  await app.waitText('已停止監控。')
+  console.log('Desktop watches the approved scope for new and edited manifests.')
 
   await app.click('輸入 Skill 路徑')
   await app.fill('dialog[open] input', join(source, 'SKILL.md'))
@@ -220,6 +232,19 @@ try {
   await app.waitText('Desktop test fixture')
   assert.equal(await app.run("document.querySelectorAll('.version-list li').length"), 2)
   console.log('Desktop preserves both imported versions and rolls the active package back.')
+
+  await app.click('編輯 SKILL.md')
+  await until(() => app.run("Boolean(document.querySelector('dialog[open] textarea')?.value)"), 'the manifest editor')
+  await app.fill('dialog[open] textarea', '---\nname: desktop-fixture\ndescription: Edited inside the Hub\n---\n')
+  await app.click('儲存新版本', 'dialog[open]')
+  await app.waitText('已儲存新的匯入庫版本。')
+  await app.waitText('Edited inside the Hub')
+  const originalSource = await readFile(join(source, 'SKILL.md'), 'utf8')
+  assert.ok(originalSource.includes('Revised desktop fixture'))
+  assert.deepEqual(await readFile(asset), Buffer.from([0, 255, 42]))
+  await app.click('查看版本歷史')
+  await until(() => app.run("document.querySelectorAll('.version-list li').length === 3"), 'the saved edit in version history')
+  console.log('Desktop edits an imported local manifest and records the change as a new version.')
 
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {

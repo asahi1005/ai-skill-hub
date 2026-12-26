@@ -6,3 +6,4 @@ pub mod parser;
 pub(crate) mod sync;
 pub(crate) mod updates;
 pub(crate) mod versions;
+pub(crate) mod watcher;

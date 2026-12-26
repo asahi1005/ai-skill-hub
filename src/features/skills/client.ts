@@ -58,6 +58,17 @@ export type UpdateCheck =
   | { status: 'current'; commit: string }
   | { status: 'available'; previewId: string; currentCommit: string | null; commit: string; source: string; fileCount: number }
 
+interface ScanResult {
+  skills: DesktopSkill[]
+  notices: string[]
+  detected: Platform[]
+}
+
+export interface EditorDraft {
+  active: number
+  source: string
+}
+
 export function desktopError(error: unknown, fallback: string): string {
   return typeof error === 'string' && error ? error : fallback
 }
@@ -67,12 +78,22 @@ const skillLabels = (skill: DesktopSkill): DesktopSkill => ({
   platforms: skill.platforms?.map(key => platformNames[key as Platform] ?? key),
 })
 
+const labelScan = (result: ScanResult) => ({ ...result, skills: result.skills.map(skillLabels) })
+
 export const desktop = {
   locations: () => invoke<{ path: string; platforms: Platform[] }[]>('hub_locations'),
-  scan: async (path?: string) => {
-    const result = await invoke<{ skills: DesktopSkill[]; notices: string[]; detected: Platform[] }>('hub_scan', { path: path ?? null })
-    return { ...result, skills: result.skills.map(skillLabels) }
+  scan: async (path?: string) => labelScan(await invoke<ScanResult>('hub_scan', { path: path ?? null })),
+  startWatch: async (path?: string) => {
+    const result = await invoke<{ token: string; scan: ScanResult }>('hub_watch_start', { path: path ?? null })
+    return { token: result.token, scan: labelScan(result.scan) }
   },
+  pollWatch: async (token: string) => {
+    const scan = await invoke<ScanResult | null>('hub_watch_poll', { token })
+    return scan ? labelScan(scan) : null
+  },
+  stopWatch: (token: string) => invoke<void>('hub_watch_stop', { token }),
+  loadEditor: async (skillId: number) => (await invoke<{ draft: EditorDraft }>('hub_editor_load', { skillId })).draft,
+  saveEditor: (skillId: number, active: number, source: string) => invoke<void>('hub_editor_save', { skillId, active, source }),
   previewGitHub: (url: string) => invoke<DesktopSkill>('hub_github_preview', { url }),
   import: (skill: DesktopSkill) => {
     if (skill.previewId) return invoke<number>('hub_import', { request: { kind: 'github', preview: skill.previewId } })
