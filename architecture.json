@@ -382,7 +382,7 @@
         "e2e/desktop.mjs": "以隔離目錄驗證 Windows 桌面介面到 SQLite 與安裝檔案的完整流程。",
         "src/features/skills/NativeSyncControls.tsx": "預覽所選平台的同步結果及確認安裝。",
         "src/features/skills/NativeVersionControls.tsx": "顯示匯入庫版本、GitHub 更新預覽與回退操作。",
-        "src/features/skills/StaticScanPanel.tsx": "掃描匯入庫目前版本並定位需檢視的檔案和行數。"
+        "src/features/skills/StaticScanPanel.tsx": "掃描匯入庫目前版本，依檔案和行數呈現安全線索，並標記宣告或推定權限。"
       },
       "dependsOn": [
         "dashboard-ipc",
@@ -501,14 +501,14 @@
         "src-tauri/src/security/static_scan/tests.rs"
       ],
       "fileNotes": {
-        "src-tauri/src/security/static_scan.rs": "唯讀檢查已匯入 Skill 套件中的腳本、程式檔及可能的敏感資料。",
-        "src-tauri/src/security/prompt_injection.rs": "辨識 Skill 文字中可能越權的提示或指令。",
-        "src-tauri/src/security/permissions.rs": "推定檔案、網路及 Shell 的存取需求。",
+        "src-tauri/src/security/static_scan.rs": "整合目前版本的唯讀靜態、提示注入和權限線索檢查。",
+        "src-tauri/src/security/prompt_injection.rs": "定位可能要求覆寫指示或揭露內部內容的文字線索。",
+        "src-tauri/src/security/permissions.rs": "辨識 Skill 宣告的工具與附件中可推定的檔案、網路及 Shell 需求。",
         "src-tauri/src/security/provenance.rs": "驗證來源、版本和雜湊完整性。",
         "src-tauri/src/security/security_diff.rs": "比較更新前後新增或移除的安全發現。",
         "src-tauri/src/security/risk.rs": "彙整安全發現與權限資料成風險等級。",
         "src-tauri/src/security/mod.rs": "公開 Skill 防禦性掃描介面。",
-        "src-tauri/src/security/static_scan/tests.rs": "以合成套件驗證規則、掃描上限及敏感值遮蔽。"
+        "src-tauri/src/security/static_scan/tests.rs": "以合成套件驗證偵測規則、宣告與推定權限、掃描上限及敏感值遮蔽。"
       },
       "dependsOn": [
         "discovery",
@@ -1313,6 +1313,26 @@
     {
       "from": "src/features/skills/StaticScanPanel.tsx",
       "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/security/mod.rs",
+      "to": "src-tauri/src/security/prompt_injection.rs"
+    },
+    {
+      "from": "src-tauri/src/security/static_scan.rs",
+      "to": "src-tauri/src/security/prompt_injection.rs"
+    },
+    {
+      "from": "src-tauri/src/security/mod.rs",
+      "to": "src-tauri/src/security/permissions.rs"
+    },
+    {
+      "from": "src-tauri/src/security/static_scan.rs",
+      "to": "src-tauri/src/security/permissions.rs"
+    },
+    {
+      "from": "src-tauri/src/security/permissions.rs",
+      "to": "src-tauri/src/core/parser.rs"
     }
   ]
 }

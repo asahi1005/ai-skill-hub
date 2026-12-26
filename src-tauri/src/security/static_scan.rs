@@ -3,6 +3,9 @@ use thiserror::Error;
 
 use crate::storage::{CatalogError, PackageEntry, SkillCatalog};
 
+use super::permissions::{declared_tools, Access};
+use super::prompt_injection::{instruction_override, internal_disclosure};
+
 const MAX_TEXT_BYTES: usize = 1024 * 1024;
 const MAX_FINDINGS: usize = 200;
 
@@ -24,6 +27,17 @@ enum Rule {
     CredentialFile,
     PrivateKeyMaterial,
     CredentialAssignment,
+    InstructionOverride,
+    InternalDisclosure,
+    DeclaredFileRead,
+    DeclaredFileWrite,
+    DeclaredNetwork,
+    DeclaredShell,
+    DeclaredOtherTool,
+    InferredFileRead,
+    InferredFileWrite,
+    InferredNetwork,
+    InferredShell,
 }
 
 #[derive(Debug, Serialize)]
@@ -110,9 +124,10 @@ fn scan_entries(entries: &[PackageEntry], version: Option<i64>) -> StaticReport 
                 | "pl"
                 | "php"
         );
+        let executable_script = script || entry.executable || contents.starts_with(b"#!");
         if program {
             report.add(Rule::ProgramFile, path, None);
-        } else if script || entry.executable || contents.starts_with(b"#!") {
+        } else if executable_script {
             report.add(Rule::ScriptFile, path, None);
         }
         if credential_filename(&name, ext) {
@@ -125,7 +140,19 @@ fn scan_entries(entries: &[PackageEntry], version: Option<i64>) -> StaticReport 
             continue;
         };
         report.text_scanned += 1;
-        scan_text(&mut report, path, &name, ext, script, text);
+        if path == "SKILL.md" {
+            for access in declared_tools(text) {
+                let rule = match access {
+                    Access::FileRead => Rule::DeclaredFileRead,
+                    Access::FileWrite => Rule::DeclaredFileWrite,
+                    Access::Network => Rule::DeclaredNetwork,
+                    Access::Shell => Rule::DeclaredShell,
+                    Access::OtherTool => Rule::DeclaredOtherTool,
+                };
+                report.add(rule, path, None);
+            }
+        }
+        scan_text(&mut report, path, &name, ext, executable_script, text);
     }
     report
 }
@@ -151,10 +178,24 @@ fn scan_text(
     let mut credential = None;
     let mut process = None;
     let mut dynamic = None;
+    let mut override_line = None;
+    let mut disclosure_line = None;
+    let mut inferred = [
+        (Access::FileRead, Rule::InferredFileRead, None),
+        (Access::FileWrite, Rule::InferredFileWrite, None),
+        (Access::Network, Rule::InferredNetwork, None),
+        (Access::Shell, Rule::InferredShell, None),
+    ];
     for (offset, text) in text.lines().enumerate() {
         let line = offset + 1;
         let trimmed = text.trim();
         let lower = trimmed.to_ascii_lowercase();
+        if override_line.is_none() && instruction_override(&lower) {
+            override_line = Some(line);
+        }
+        if disclosure_line.is_none() && internal_disclosure(&lower) {
+            disclosure_line = Some(line);
+        }
         if private_key.is_none()
             && lower.contains("-----begin ")
             && lower.contains("private key-----")
@@ -163,6 +204,13 @@ fn scan_text(
         }
         if trimmed.starts_with(['#', ';']) || trimmed.starts_with("//") {
             continue;
+        }
+        if script {
+            for (access, _, found_line) in &mut inferred {
+                if found_line.is_none() && access.inferred_from(&lower) {
+                    *found_line = Some(line);
+                }
+            }
         }
         if credential.is_none()
             && credential_assignment(
@@ -201,7 +249,12 @@ fn scan_text(
         (Rule::CredentialAssignment, credential),
         (Rule::ProcessLaunch, process),
         (Rule::DynamicCode, dynamic),
-    ] {
+        (Rule::InstructionOverride, override_line),
+        (Rule::InternalDisclosure, disclosure_line),
+    ]
+    .into_iter()
+    .chain(inferred.into_iter().map(|(_, rule, line)| (rule, line)))
+    {
         if let Some(line) = line {
             report.add(rule, path, Some(line));
         }

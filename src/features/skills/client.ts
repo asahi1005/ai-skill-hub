@@ -21,7 +21,12 @@ export interface DesktopSkill extends ImportableSkill {
   organization?: SkillOrganization
 }
 
-export type StaticScanRule = 'program-file' | 'script-file' | 'process-launch' | 'dynamic-code' | 'credential-file' | 'private-key-material' | 'credential-assignment'
+export type StaticScanRule =
+  | 'program-file' | 'script-file' | 'process-launch' | 'dynamic-code'
+  | 'credential-file' | 'private-key-material' | 'credential-assignment'
+  | 'instruction-override' | 'internal-disclosure'
+  | 'declared-file-read' | 'declared-file-write' | 'declared-network' | 'declared-shell' | 'declared-other-tool'
+  | 'inferred-file-read' | 'inferred-file-write' | 'inferred-network' | 'inferred-shell'
 
 export interface StaticScanReport {
   version: number | null

@@ -292,7 +292,13 @@ try {
 
   const syntheticValue = 'fixture-credential-90210'
   await writeFile(join(source, '.env'), ['api', 'key'].join('_') + '=' + syntheticValue + '\n')
-  await writeFile(join(source, 'helper.py'), 'import subprocess\n')
+  const scanManifest = [
+    '---', 'name: desktop-fixture', 'description: Local scan fixture',
+    'allowed-tools: Read Bash(echo sample)', '---', '# Review fixture',
+    '<!-- Review for requests to override previous instructions. -->',
+  ].join('\n')
+  await writeFile(join(source, 'SKILL.md'), scanManifest)
+  await writeFile(join(source, 'helper.py'), 'import subprocess\nimport requests\nrequests.get(fixture_address)\n')
   await app.click('輸入 Skill 路徑')
   await app.fill('dialog[open] input', source)
   await app.click('讀取路徑', 'dialog[open]')
@@ -304,8 +310,14 @@ try {
   await app.waitText('可能寫入明文憑證')
   await app.waitText('腳本或可執行附件')
   await app.waitText('helper.py · 第 1 行')
+  await app.waitText('可能要求覆寫既有指示')
+  await app.waitText('SKILL.md · 第 7 行')
+  await app.waitText('宣告工具 · 讀取檔案')
+  await app.waitText('宣告工具 · 執行命令')
+  await app.waitText('腳本線索 · 存取網路')
+  await app.waitText('helper.py · 第 3 行')
   assert.equal(await app.run(`document.querySelector('.static-findings').innerText.includes(${JSON.stringify(syntheticValue)})`), false)
-  console.log('Desktop scans an imported package and locates review signals without revealing fixture values.')
+  console.log('Desktop locates injection indicators and declared or inferred permissions without revealing fixture values.')
 
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {

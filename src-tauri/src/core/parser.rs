@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{Map, Value};
 use serde_saphyr::{DuplicateKeyPolicy, Options};
 use thiserror::Error;
 
@@ -27,6 +27,30 @@ pub fn parse_skill(
     source: SkillSource,
     directory_name: Option<&str>,
 ) -> Result<SkillManifest, ParseError> {
+    let fields = manifest_fields(text)?;
+    let string = |field: &'static str| {
+        fields
+            .get(field)
+            .and_then(Value::as_str)
+            .ok_or(ParseError::InvalidField(field))
+    };
+    let manifest = SkillManifest {
+        name: string("name")?.to_owned(),
+        description: string("description")?.trim().to_owned(),
+        compatibility: fields
+            .contains_key("compatibility")
+            .then(|| string("compatibility").map(|value| value.trim().to_owned()))
+            .transpose()?,
+        source,
+    };
+    manifest.validate()?;
+    if directory_name.is_some_and(|name| name != manifest.name) {
+        return Err(ParseError::DirectoryMismatch);
+    }
+    Ok(manifest)
+}
+
+pub(crate) fn manifest_fields(text: &str) -> Result<Map<String, Value>, ParseError> {
     if text.len() > MAX_MANIFEST_BYTES {
         return Err(ParseError::TooLarge);
     }
@@ -51,25 +75,8 @@ pub fn parse_skill(
     let values: Value =
         serde_saphyr::from_str_with_options(&text[first.len()..first.len() + length], options)
             .map_err(|_| ParseError::InvalidFrontmatter)?;
-    let fields = values.as_object().ok_or(ParseError::InvalidFrontmatter)?;
-    let string = |field: &'static str| {
-        fields
-            .get(field)
-            .and_then(Value::as_str)
-            .ok_or(ParseError::InvalidField(field))
-    };
-    let manifest = SkillManifest {
-        name: string("name")?.to_owned(),
-        description: string("description")?.trim().to_owned(),
-        compatibility: fields
-            .contains_key("compatibility")
-            .then(|| string("compatibility").map(|value| value.trim().to_owned()))
-            .transpose()?,
-        source,
-    };
-    manifest.validate()?;
-    if directory_name.is_some_and(|name| name != manifest.name) {
-        return Err(ParseError::DirectoryMismatch);
+    match values {
+        Value::Object(fields) => Ok(fields),
+        _ => Err(ParseError::InvalidFrontmatter),
     }
-    Ok(manifest)
 }

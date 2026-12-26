@@ -9,6 +9,17 @@ const ruleLabels: Record<StaticScanRule, string> = {
   'credential-file': '可能包含憑證的檔案',
   'private-key-material': '可能包含私密金鑰',
   'credential-assignment': '可能寫入明文憑證',
+  'instruction-override': '可能要求覆寫既有指示',
+  'internal-disclosure': '可能要求揭露內部提示',
+  'declared-file-read': '宣告工具 · 讀取檔案',
+  'declared-file-write': '宣告工具 · 變更檔案',
+  'declared-network': '宣告工具 · 存取網路',
+  'declared-shell': '宣告工具 · 執行命令',
+  'declared-other-tool': '宣告工具 · 未辨識的工具',
+  'inferred-file-read': '腳本線索 · 讀取檔案',
+  'inferred-file-write': '腳本線索 · 變更檔案',
+  'inferred-network': '腳本線索 · 存取網路',
+  'inferred-shell': '腳本線索 · 執行命令',
 }
 
 export default function StaticScanPanel({ skillId }: { skillId: number }) {
@@ -32,6 +43,7 @@ export default function StaticScanPanel({ skillId }: { skillId: number }) {
       {report && (
         <>
           <p role="status">{report.version !== null && `版本 ${report.version} · `}檢查 {report.files} 個檔案，完成 {report.textScanned} 個檔案的文字比對。</p>
+          <p className="notice">提示注入線索與推定的權限需要人工核對。工具宣告由使用的 AI 平台解讀，本功能只做本機唯讀檢查。</p>
           {report.findings.length ? (
             <ul className="backup-list static-findings" aria-label="掃描發現">
               {report.findings.map(finding => (

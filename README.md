@@ -53,6 +53,7 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 7. 在匯入庫的「分類與依賴」設定標籤、收藏及依賴的 Skill 名稱。搜尋可比對標籤，也能以指定標籤或收藏篩選。依賴檢查會沿設定的依賴關係列出缺少項目、重名及循環，檢查範圍是匯入庫。
 8. 按「情境設定」保存一組 Skill、平台和部署範圍。預覽確認後，可一起安裝缺少的 Skill。衝突與停用狀態會逐項列出，已成功套用的情境可在下次開啟時查看。
 9. 在匯入庫按「靜態掃描」，可唯讀檢視當前版本中的腳本、程式附件及可能的明文憑證。結果提供檔案、行號及規則，偵測值留在本機套件內。介面會顯示文字比對涵蓋的檔案數，發現需要人工核對。[OWASP 靜態分析說明](https://community.owasp.org/Source_Code_Analysis_Tools)
+10. 「靜態掃描」也會標示可能意圖覆寫既有指示或揭露內部提示的文字。權限提示區分 `SKILL.md` 的 `allowed-tools` 宣告，以及腳本中可能讀寫檔案、使用網路或執行命令的線索。掃描在本機完成，結果供人工審查，實際授權由 AI 平台控制。[OWASP 提示注入說明](https://genai.owasp.org/glossary/prompt-injection/) · [Claude Code 工具宣告規格](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)
 
 桌面程式將套件索引、附件、來源、安裝狀態與備份紀錄保存於應用程式本機資料目錄的 `catalog/skills.sqlite3`。
 
