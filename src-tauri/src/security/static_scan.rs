@@ -51,8 +51,8 @@ pub(crate) struct Finding {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StaticReport {
     version: Option<i64>,
-    files: usize,
-    text_scanned: usize,
+    pub(crate) files: usize,
+    pub(crate) text_scanned: usize,
     pub(crate) findings: Vec<Finding>,
     truncated: bool,
 }

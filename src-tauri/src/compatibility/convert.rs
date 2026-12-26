@@ -11,6 +11,7 @@ use zip::{result::ZipError, write::SimpleFileOptions, CompressionMethod, ZipWrit
 
 use crate::{
     core::parser::{manifest_parts, ParseError},
+    domain::skill::SkillManifest,
     platform::Platform,
     storage::{
         install_files::validate_entries, CatalogError, PackageEntry, PackageError, SkillCatalog,
@@ -55,6 +56,24 @@ pub struct CompatibilityPreview {
     converted_manifest: Option<String>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CompatibilitySummary {
+    issues: Vec<Issue>,
+    changes: Vec<&'static str>,
+    can_export: bool,
+}
+
+impl CompatibilityPreview {
+    pub(crate) fn into_summary(self) -> CompatibilitySummary {
+        CompatibilitySummary {
+            issues: self.issues,
+            changes: self.changes,
+            can_export: self.converted_manifest.is_some(),
+        }
+    }
+}
+
 pub(crate) fn preview(
     catalog: &SkillCatalog,
     skill_id: i64,
@@ -93,14 +112,24 @@ fn prepare(
     if expected_version.is_some_and(|expected| expected != version) {
         return Err(ConversionError::VersionChanged);
     }
-    let source = entries[manifest_index(&entries)?]
+    let preview = preview_snapshot(&manifest, &entries, version, target)?;
+    Ok((preview, entries))
+}
+
+pub(crate) fn preview_snapshot(
+    manifest: &SkillManifest,
+    entries: &[PackageEntry],
+    version: i64,
+    target: Platform,
+) -> Result<CompatibilityPreview, ConversionError> {
+    let source = entries[manifest_index(entries)?]
         .contents
         .as_deref()
         .unwrap_or_default();
     let text = std::str::from_utf8(source)
         .map_err(|_| CatalogError::InvalidStoredValue("manifest encoding"))?;
     let (mut fields, body) = manifest_parts(text)?;
-    let issues = inspect(&manifest, &fields, &entries, target);
+    let issues = inspect(manifest, &fields, entries, target);
     let mut changes = Vec::new();
     let converted_manifest = if issues.iter().any(|issue| issue.blocks_export) {
         None
@@ -126,16 +155,13 @@ fn prepare(
             Some(converted)
         }
     };
-    Ok((
-        CompatibilityPreview {
-            version,
-            name: manifest.name,
-            issues,
-            changes,
-            converted_manifest,
-        },
-        entries,
-    ))
+    Ok(CompatibilityPreview {
+        version,
+        name: manifest.name.clone(),
+        issues,
+        changes,
+        converted_manifest,
+    })
 }
 
 fn manifest_index(entries: &[PackageEntry]) -> Result<usize, ConversionError> {

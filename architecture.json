@@ -504,7 +504,8 @@
         "src-tauri/src/security/risk.rs",
         "src-tauri/src/security/mod.rs",
         "src-tauri/src/security/static_scan/tests.rs",
-        "src-tauri/src/security/security_diff/tests.rs"
+        "src-tauri/src/security/security_diff/tests.rs",
+        "src-tauri/src/security/risk/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/security/static_scan.rs": "整合目前版本的唯讀靜態、提示注入和權限線索檢查。",
@@ -512,10 +513,11 @@
         "src-tauri/src/security/permissions.rs": "辨識 Skill 宣告的工具與附件中可推定的檔案、網路及 Shell 需求。",
         "src-tauri/src/security/provenance.rs": "以 Git 物件識別碼核對來源提交所列的每份下載檔案。",
         "src-tauri/src/security/security_diff.rs": "唯讀比較兩版的檔案、執行屬性及新增或移除的安全線索。",
-        "src-tauri/src/security/risk.rs": "彙整安全發現與權限資料成風險等級。",
+        "src-tauri/src/security/risk.rs": "根據整份套件的線索計算審查優先度、分類分數及掃描涵蓋率。",
         "src-tauri/src/security/mod.rs": "公開 Skill 防禦性掃描介面。",
         "src-tauri/src/security/static_scan/tests.rs": "以合成套件驗證偵測規則、宣告與推定權限、掃描上限及敏感值遮蔽。",
-        "src-tauri/src/security/security_diff/tests.rs": "驗證線索比較方向、同檔案行號變動及回應上限。"
+        "src-tauri/src/security/security_diff/tests.rs": "驗證線索比較方向、同檔案行號變動及回應上限。",
+        "src-tauri/src/security/risk/tests.rs": "驗證分數去重、排序、掃描上限及敏感值保護。"
       },
       "dependsOn": [
         "discovery",
@@ -560,8 +562,8 @@
         "src/features/reports/SkillReport.tsx"
       ],
       "fileNotes": {
-        "src-tauri/src/commands/reports.rs": "提供查詢安全報告和相容性結果的 Tauri 指令。",
-        "src/features/reports/SkillReport.tsx": "呈現風險評分和逐項診斷結果。"
+        "src-tauri/src/commands/reports.rs": "使用同一套件快照彙整來源、風險、相容性及前一版本差異。",
+        "src/features/reports/SkillReport.tsx": "依選定平台展示審查分數、來源、線索、相容性與安全差異。"
       },
       "dependsOn": [
         "dashboard",
@@ -826,10 +828,6 @@
     {
       "from": "src-tauri/src/compatibility/convert.rs",
       "to": "src-tauri/src/compatibility/check.rs"
-    },
-    {
-      "from": "src/features/reports/SkillReport.tsx",
-      "to": "src-tauri/src/commands/reports.rs"
     },
     {
       "from": "src-tauri/src/evaluation/benchmark.rs",
@@ -1442,6 +1440,70 @@
     {
       "from": "src/features/skills/CompatibilityPanel.tsx",
       "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/security/mod.rs",
+      "to": "src-tauri/src/security/risk.rs"
+    },
+    {
+      "from": "src-tauri/src/security/risk.rs",
+      "to": "src-tauri/src/security/static_scan.rs"
+    },
+    {
+      "from": "src-tauri/src/security/risk/tests.rs",
+      "to": "src-tauri/src/security/risk.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/mod.rs",
+      "to": "src-tauri/src/commands/reports.rs"
+    },
+    {
+      "from": "src-tauri/src/main.rs",
+      "to": "src-tauri/src/commands/reports.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/reports.rs",
+      "to": "src-tauri/src/security/risk.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/reports.rs",
+      "to": "src-tauri/src/commands/skills.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/reports.rs",
+      "to": "src-tauri/src/security/security_diff.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/reports.rs",
+      "to": "src-tauri/src/compatibility/convert.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/reports.rs",
+      "to": "src-tauri/src/storage/sqlite/versions.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/reports.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src/features/skills/client.ts",
+      "to": "src-tauri/src/commands/reports.rs"
+    },
+    {
+      "from": "src/features/reports/SkillReport.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src/features/reports/SkillReport.tsx",
+      "to": "src/features/skills/SecurityDiffPanel.tsx"
+    },
+    {
+      "from": "src/features/reports/SkillReport.tsx",
+      "to": "src/features/skills/StaticScanPanel.tsx"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/reports/SkillReport.tsx"
     }
   ]
 }

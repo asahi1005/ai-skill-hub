@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use ai_skill_hub::{commands::skills::*, storage::SkillCatalog};
+use ai_skill_hub::{
+    commands::{reports::*, skills::*},
+    storage::SkillCatalog,
+};
 use tauri::Manager;
 
 fn main() {
@@ -37,6 +40,7 @@ fn main() {
             hub_static_scan,
             hub_compatibility_preview,
             hub_compatibility_export,
+            hub_skill_report,
         ])
         .setup(|app| {
             let environment = DesktopEnvironment::new(app.path().home_dir()?);

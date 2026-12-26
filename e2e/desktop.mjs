@@ -298,6 +298,7 @@ try {
     '<!-- Review for requests to override previous instructions. -->',
   ].join('\n')
   await writeFile(join(source, 'SKILL.md'), scanManifest)
+  await writeFile(join(source, 'assets', 'data.bin'), Uint8Array.of(0, 255, 42))
   await writeFile(join(source, 'helper.py'), 'import subprocess\nimport requests\nrequests.get(fixture_address)\n')
   await app.click('輸入 Skill 路徑')
   await app.fill('dialog[open] input', source)
@@ -347,6 +348,22 @@ try {
   assert.equal(await readFile(join(source, 'SKILL.md'), 'utf8'), scanManifest)
   console.log('The desktop checks target permissions, previews conversion and exports without overwriting the source or ZIP.')
 
+  await app.click('產生風險報告', '.risk-report')
+  await app.waitText('100／100 · 優先人工審查')
+  await app.waitText('已檢查 4 個檔案，3 個完成文字比對')
+  await app.waitText('前一版本差異 · 版本')
+  await app.waitText('新增線索 · 可能寫入明文憑證')
+  const reportText = await app.run("document.querySelector('.risk-report').innerText")
+  assert.match(reportText, /先處理標記項目，再匯出到此平台/)
+  assert.equal(reportText.includes(syntheticValue), false)
+  await app.select('報告平台', 'claude-code')
+  await app.click('產生風險報告', '.risk-report')
+  await app.waitText('Claude Code 相容性摘要')
+  const claudeReport = await app.run("document.querySelector('.risk-report').innerText")
+  assert.match(claudeReport, /可匯出此格式/)
+  assert.equal(claudeReport.includes(scanManifest), false)
+  console.log('The desktop risk report summarizes category scores, coverage, target-specific compatibility and previous-version changes.')
+
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {
     await app.click('從 GitHub 匯入')
@@ -367,7 +384,12 @@ try {
       await app.click('套用到匯入庫')
       await app.waitText('已套用 GitHub 更新到匯入庫。')
     }
-    console.log('The Windows desktop preview, import, and update check were verified against public GitHub.')
+    await app.click('產生風險報告', '.risk-report')
+    await app.waitText('儲存的來源提交')
+    const githubReport = await app.run("document.querySelector('.risk-report').innerText")
+    assert.match(githubReport, /GitHub 來源/)
+    assert.match(githubReport, /儲存的來源提交\s+[0-9a-f]{40}/)
+    console.log('The Windows desktop preview, import, update check, and risk report were verified against public GitHub.')
   }
 } catch (error) {
   if (app) {

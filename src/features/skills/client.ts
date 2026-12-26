@@ -119,6 +119,27 @@ export interface SecurityDiff {
   findingCount: number
 }
 
+export type RiskCategory = 'credentials' | 'prompt-injection' | 'execution' | 'network' | 'file-write' | 'file-read' | 'other-tools'
+
+export interface SkillRiskReport {
+  name: string
+  version: number
+  source: 'local' | 'github'
+  commit: string | null
+  target: Platform
+  risk: {
+    score: number
+    level: 'no-findings' | 'low' | 'review' | 'high'
+    contributions: { category: RiskCategory; points: number }[]
+    files: number
+    textScanned: number
+    findings: StaticScanReport['findings']
+    findingCount: number
+  }
+  compatibility: Pick<CompatibilityPreview, 'issues' | 'changes'> & { canExport: boolean }
+  previousVersion: { version: number; diff: SecurityDiff } | null
+}
+
 export type UpdateCheck =
   | { status: 'current'; commit: string }
   | { status: 'available'; previewId: string; currentCommit: string | null; commit: string; source: string; fileCount: number; diff: SecurityDiff }
@@ -167,6 +188,8 @@ export const desktop = {
   },
   library: () => invoke<DesktopSkill[]>('hub_library'),
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
+  skillReport: (skillId: number, target: Platform) =>
+    invoke<SkillRiskReport>('hub_skill_report', { skillId, target }),
   compatibilityPreview: (skillId: number, target: Platform) =>
     invoke<CompatibilityPreview>('hub_compatibility_preview', { skillId, target }),
   compatibilityExport: (skillId: number, version: number, target: Platform, folder: string) =>

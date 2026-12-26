@@ -86,7 +86,7 @@ impl DesktopEnvironment {
 
 pub struct DesktopHub {
     environment: DesktopEnvironment,
-    catalog: SkillCatalog,
+    pub(super) catalog: SkillCatalog,
     github_preview: Mutex<Option<(Uuid, GitHubPackage)>>,
     sync_preview: Mutex<Option<PendingSync>>,
     checked_update: Mutex<Option<(Uuid, Box<CheckedUpdate>)>>,
@@ -494,7 +494,7 @@ pub async fn hub_profile_apply(
     .await
 }
 
-async fn on_worker<T: Send + 'static>(
+pub(super) async fn on_worker<T: Send + 'static>(
     hub: Arc<DesktopHub>,
     operation: impl FnOnce(&DesktopHub) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -503,7 +503,7 @@ async fn on_worker<T: Send + 'static>(
         .map_err(error_text)?
 }
 
-fn error_text(error: impl std::fmt::Display) -> String {
+pub(super) fn error_text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 

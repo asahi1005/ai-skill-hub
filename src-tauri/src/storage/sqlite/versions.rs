@@ -127,6 +127,20 @@ impl SkillCatalog {
         })
     }
 
+    pub(crate) fn version_report_context(
+        &self,
+        id: i64,
+        version: i64,
+    ) -> Result<(Option<String>, Option<i64>), VersionError> {
+        self.lock()?.query_row(
+            "SELECT shown.commit_sha, (SELECT MAX(previous.id) FROM skill_package_versions previous
+               WHERE previous.skill_id = shown.skill_id AND previous.id < shown.id)
+             FROM skill_package_versions shown WHERE shown.skill_id = ?1 AND shown.id = ?2",
+            params![id, version],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional()?.ok_or(VersionError::MissingVersion)
+    }
+
     pub(crate) fn version_entries(
         &self,
         id: i64,

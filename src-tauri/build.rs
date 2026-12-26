@@ -30,6 +30,7 @@ fn main() {
             "hub_static_scan",
             "hub_compatibility_preview",
             "hub_compatibility_export",
+            "hub_skill_report",
         ]),
     ))
     .expect("failed to build the desktop command permissions");

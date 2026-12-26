@@ -9,6 +9,7 @@ import { desktop, desktopError, isDesktop, platformNames, type DesktopSkill } fr
 import NativeSkillControls from './NativeSkillControls'
 import StaticScanPanel from './StaticScanPanel'
 import CompatibilityPanel from './CompatibilityPanel'
+import SkillReport from '../reports/SkillReport'
 import NativeVersionControls from './NativeVersionControls'
 import SkillEditor from './SkillEditor'
 import SkillFilters, { SkillOrganizationForm } from './SkillFilters'
@@ -517,6 +518,7 @@ export default function SkillDashboard() {
                     }} />
                   )}
                   {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}-${deploymentRevision}`} skillId={selectedId} />}
+                  {selectedId !== undefined && <SkillReport key={`report-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
                   {selectedId !== undefined && <CompatibilityPanel key={`compatibility-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
                   {selectedId !== undefined && <StaticScanPanel key={`static-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
                   {selected.issues.length > 0 && (
