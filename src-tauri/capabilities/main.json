@@ -7,6 +7,8 @@
     "allow-hub-github-preview",
     "allow-hub-import",
     "allow-hub-library",
+    "allow-hub-archive",
+    "allow-hub-last-scan",
     "allow-hub-skill",
     "allow-hub-target",
     "allow-hub-manage",

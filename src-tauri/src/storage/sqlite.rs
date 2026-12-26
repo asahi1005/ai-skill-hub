@@ -11,7 +11,7 @@ use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, Skil
 
 use super::files::PackageEntry;
 
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 const GITHUB_SCHEMA: &str = include_str!("../../migrations/0003_github_provenance.sql");
@@ -20,6 +20,7 @@ const LIFECYCLE_SCHEMA: &str = include_str!("../../migrations/0005_skill_lifecyc
 const VERSION_SCHEMA: &str = include_str!("../../migrations/0006_package_versions.sql");
 const ORGANIZATION_SCHEMA: &str = include_str!("../../migrations/0007_skill_organization.sql");
 const PROFILE_SCHEMA: &str = include_str!("../../migrations/0008_skill_profiles.sql");
+const ARCHIVE_SCHEMA: &str = include_str!("../../migrations/0009_catalog_archive.sql");
 
 mod installations;
 mod lifecycle;
@@ -88,6 +89,9 @@ impl SkillCatalog {
         }
         if version < 8 {
             migration.execute_batch(PROFILE_SCHEMA)?;
+        }
+        if version < 9 {
+            migration.execute_batch(ARCHIVE_SCHEMA)?;
             migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;
@@ -158,13 +162,29 @@ impl SkillCatalog {
         Ok(Some((manifest, entries, version)))
     }
 
-    pub(crate) fn list_skills(&self) -> Result<Vec<(i64, SkillManifest)>, CatalogError> {
+    pub(crate) fn set_archived(&self, id: i64, archived: bool) -> Result<bool, CatalogError> {
+        let connection = self.lock()?;
+        Ok(connection.execute(
+            "UPDATE skills SET archived = ?2 WHERE id = ?1",
+            params![id, archived],
+        )? == 1)
+    }
+
+    pub(crate) fn is_archived(&self, id: i64) -> Result<bool, CatalogError> {
+        let connection = self.lock()?;
+        Ok(skill_is_archived(&connection, id)?)
+    }
+
+    pub(crate) fn list_skills(
+        &self,
+        archived: bool,
+    ) -> Result<Vec<(i64, SkillManifest)>, CatalogError> {
         let connection = self.lock()?;
         let mut query = connection.prepare(
             "SELECT id, name, description, compatibility, source_kind, source_location
-             FROM skills ORDER BY name, id",
+             FROM skills WHERE archived = ?1 ORDER BY name, id",
         )?;
-        let mut rows = query.query([])?;
+        let mut rows = query.query([archived])?;
         let mut skills = Vec::new();
         while let Some(row) = rows.next()? {
             let kind: String = row.get(4)?;
@@ -257,6 +277,15 @@ impl SkillCatalog {
             .lock()
             .map_err(|_| CatalogError::Unavailable)
     }
+}
+
+fn skill_is_archived(connection: &Connection, id: i64) -> rusqlite::Result<bool> {
+    Ok(connection
+        .query_row("SELECT archived FROM skills WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?
+        .unwrap_or(false))
 }
 
 fn read_skill(connection: &Connection, id: i64) -> Result<Option<SkillManifest>, CatalogError> {

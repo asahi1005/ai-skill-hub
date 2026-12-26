@@ -513,7 +513,7 @@ pub struct ScanLocation {
     platforms: BTreeSet<Platform>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillView {
     name: String,
@@ -522,7 +522,7 @@ pub struct SkillView {
     path: String,
     source: String,
     issues: Vec<String>,
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     platforms: BTreeSet<Platform>,
     #[serde(skip_serializing_if = "Option::is_none")]
     local_folder: Option<PathBuf>,
@@ -607,6 +607,22 @@ fn scan_response(report: &DiscoveryReport) -> ScanResponse {
     }
 }
 
+const LAST_SCAN_SETTING: &str = "last-local-skill-scan";
+
+#[tauri::command]
+pub async fn hub_last_scan(
+    hub: State<'_, Arc<DesktopHub>>,
+) -> Result<Option<Vec<SkillView>>, String> {
+    on_worker(hub.inner().clone(), |hub| {
+        hub.catalog
+            .setting(LAST_SCAN_SETTING)
+            .map_err(error_text)?
+            .map(|json| serde_json::from_str(&json).map_err(error_text))
+            .transpose()
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn hub_scan(
     hub: State<'_, Arc<DesktopHub>>,
@@ -623,6 +639,14 @@ pub async fn hub_scan(
                 .into_iter()
                 .map(|tool| tool.platform)
                 .collect();
+            let mut saved = response.skills.clone();
+            for skill in &mut saved {
+                skill.source.clear();
+            }
+            let saved = serde_json::to_string(&saved).map_err(error_text)?;
+            hub.catalog
+                .set_setting(LAST_SCAN_SETTING, &saved)
+                .map_err(error_text)?;
         }
         Ok(response)
     })
@@ -784,8 +808,11 @@ pub async fn hub_import(
 }
 
 #[tauri::command]
-pub async fn hub_library(hub: State<'_, Arc<DesktopHub>>) -> Result<Vec<SkillView>, String> {
-    on_worker(hub.inner().clone(), |hub| {
+pub async fn hub_library(
+    hub: State<'_, Arc<DesktopHub>>,
+    archived: Option<bool>,
+) -> Result<Vec<SkillView>, String> {
+    on_worker(hub.inner().clone(), move |hub| {
         let mut organization: BTreeMap<_, _> = hub
             .catalog
             .organized_skills()
@@ -795,7 +822,7 @@ pub async fn hub_library(hub: State<'_, Arc<DesktopHub>>) -> Result<Vec<SkillVie
             .collect();
         Ok(hub
             .catalog
-            .list_skills()
+            .list_skills(archived.unwrap_or(false))
             .map_err(error_text)?
             .into_iter()
             .map(|(id, manifest)| {
@@ -805,6 +832,25 @@ pub async fn hub_library(hub: State<'_, Arc<DesktopHub>>) -> Result<Vec<SkillVie
                 view
             })
             .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_archive(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    archived: bool,
+) -> Result<(), String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        if !hub
+            .catalog
+            .set_archived(skill_id, archived)
+            .map_err(error_text)?
+        {
+            return Err("匯入庫中找不到 Skill。".into());
+        }
+        Ok(())
     })
     .await
 }
@@ -927,20 +973,49 @@ pub struct TargetRequest {
 pub struct TargetView {
     path: PathBuf,
     state: Option<DeploymentState>,
+    external: bool,
     backups: Vec<SkillBackup>,
 }
 
-fn target_view(hub: &DesktopHub, id: i64, request: &TargetRequest) -> Result<TargetView, String> {
-    let target = hub.target(request)?;
+fn catalog_target<'a>(
+    hub: &'a DesktopHub,
+    id: i64,
+    request: &'a TargetRequest,
+) -> Result<(SkillManifest, InstallationTarget<'a>), String> {
     let skill = hub
         .catalog
         .skill(id)
         .map_err(error_text)?
         .ok_or("匯入庫中找不到 Skill。")?;
+    let target = hub.target(request)?;
+    if let (Platform::Codex, Scope::User, SkillSource::Local(source)) =
+        (request.platform, request.scope, &skill.source)
+    {
+        for relative_root in [".agents/skills", ".codex/skills"] {
+            let candidate = InstallationTarget {
+                platform: Platform::Codex,
+                base: &hub.environment.home,
+                relative_root,
+            };
+            if candidate
+                .root()
+                .canonicalize()
+                .is_ok_and(|root| root.join(&skill.name).join("SKILL.md") == Path::new(source))
+            {
+                return Ok((skill, candidate));
+            }
+        }
+    }
+    Ok((skill, target))
+}
+
+fn target_view(hub: &DesktopHub, id: i64, request: &TargetRequest) -> Result<TargetView, String> {
+    let (skill, target) = catalog_target(hub, id, request)?;
     let root = target.root();
     let mut view = TargetView {
         path: root.join(&skill.name),
         state: None,
+        external: false,
         backups: Vec::new(),
     };
     match root.canonicalize() {
@@ -953,6 +1028,9 @@ fn target_view(hub: &DesktopHub, id: i64, request: &TargetRequest) -> Result<Tar
                 .map_err(error_text)?
                 .filter(|(owner, _)| *owner == id)
                 .map(|(_, state)| state);
+            view.external = view.state.is_none()
+                && matches!(&skill.source, SkillSource::Local(source) if std::path::Path::new(source) == path.join(&skill.name).join("SKILL.md"))
+                && path.join(&skill.name).join("SKILL.md").is_file();
             view.backups = list_skill_backups(&hub.catalog, id, &target).map_err(error_text)?;
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -992,7 +1070,7 @@ pub async fn hub_manage(
     request: ManageRequest,
 ) -> Result<TargetView, String> {
     on_worker(hub.inner().clone(), move |hub| {
-        let location = hub.target(&target)?;
+        let (_, location) = catalog_target(hub, skill_id, &target)?;
         let catalog = &hub.catalog;
         match request {
             ManageRequest::Install => {

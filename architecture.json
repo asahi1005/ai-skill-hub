@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "AI Skill Hub",
-  "description": "React／TypeScript、Tauri 2、Rust 與 SQLite 的本機優先 Skill 管理工具。分區標示 P0～P4，Checkfile 依實際檔案推導進度。",
+  "description": "V1.0 聚焦本機 Skill 偵測、持久匯入庫、分類、情境與可還原的移除。",
   "modules": [
     {
       "id": "project",
@@ -166,7 +166,8 @@
         "src-tauri/migrations/0007_skill_organization.sql",
         "src-tauri/src/storage/sqlite/organization.rs",
         "src-tauri/migrations/0008_skill_profiles.sql",
-        "src-tauri/src/storage/sqlite/profiles.rs"
+        "src-tauri/src/storage/sqlite/profiles.rs",
+        "src-tauri/migrations/0009_catalog_archive.sql"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
@@ -180,13 +181,14 @@
         "src-tauri/src/storage/install_files.rs": "驗證附件、準備暫存資料夾，並以不覆蓋的方式移入目標。",
         "src-tauri/src/storage/sqlite/installations.rs": "協調安裝進度、磁碟復原與 SQLite 部署紀錄。",
         "src-tauri/migrations/0005_skill_lifecycle.sql": "儲存部署識別碼、備份索引與等待完成的狀態轉移。",
-        "src-tauri/src/storage/sqlite/lifecycle.rs": "協調安裝後的檔案移動與 SQLite 部署及備份紀錄。",
+        "src-tauri/src/storage/sqlite/lifecycle.rs": "日誌化處理部署、同源套件的備份移除與還原。",
         "src-tauri/migrations/0006_package_versions.sql": "保存 Skill 完整套件版本、附件及目前選用版本。",
         "src-tauri/src/storage/sqlite/versions.rs": "以交易保存套件歷史並切換選用版本。",
         "src-tauri/migrations/0007_skill_organization.sql": "保存匯入 Skill 的標籤、收藏與依賴設定。",
         "src-tauri/src/storage/sqlite/organization.rs": "以版本檢查保護 Skill 分類設定。",
         "src-tauri/migrations/0008_skill_profiles.sql": "保存情境設定、成員及最後成功套用的情境。",
-        "src-tauri/src/storage/sqlite/profiles.rs": "以交易讀寫情境、檢查編輯版本並保存套用狀態。"
+        "src-tauri/src/storage/sqlite/profiles.rs": "以交易讀寫情境、檢查編輯版本並保存套用狀態。",
+        "src-tauri/migrations/0009_catalog_archive.sql": "為本機匯入庫加入可還原的封存狀態，保留舊資料。"
       },
       "dependsOn": [
         "model"
@@ -378,7 +380,7 @@
         "src/features/skills/CompatibilityPanel.tsx"
       ],
       "fileNotes": {
-        "src/features/skills/SkillDashboard.tsx": "顯示 Skill 清單及平台狀態。",
+        "src/features/skills/SkillDashboard.tsx": "啟動時載入本機匯入庫，將偵測、匯入與情境收在可摺疊側欄。",
         "src/features/skills/client.ts": "定義 React 和 Tauri 之間的型別及呼叫。",
         "src/features/skills/NativeSkillControls.tsx": "選擇安裝目標，執行部署管理及備份還原。",
         "e2e/desktop.mjs": "以隔離目錄驗證 Windows 桌面介面到 SQLite 與安裝檔案的完整流程。",
@@ -1504,6 +1506,18 @@
     {
       "from": "src/features/skills/SkillDashboard.tsx",
       "to": "src/features/reports/SkillReport.tsx"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0009_catalog_archive.sql"
+    },
+    {
+      "from": "src-tauri/src/core/sync.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite/lifecycle.rs",
+      "to": "src-tauri/src/storage/sqlite/installations.rs"
     }
   ]
 }

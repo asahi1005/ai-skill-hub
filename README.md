@@ -1,6 +1,6 @@
 # AI Skill Hub
 
-本機優先的跨平台 AI Skill 管理工具。P0 Windows 桌面版支援掃描、匯入完整 Skill 套件、安裝到指定平台及備份還原。網頁預覽可選取本機檔案、檢查格式與保存預覽。
+本機優先的跨平台 Skill 管理工具。Windows V1.0 聚焦在偵測、匯入、分類、情境設定和可還原的移除。網頁預覽也可選取本機檔案、檢查格式與保存預覽。
 
 ## 測試所選資料夾
 
@@ -34,7 +34,7 @@ pnpm build:offline
 
 `pnpm dev` 在 `http://127.0.0.1:1420` 啟動網頁預覽。執行桌面版時，先停止網頁預覽，再執行 `pnpm tauri dev`，由 Tauri 啟動 Vite。
 
-### Windows 桌面測試版
+### Windows 桌面版
 
 使用鎖定的 Rust 依賴建置桌面執行檔。
 
@@ -42,7 +42,7 @@ pnpm build:offline
 pnpm tauri build --debug --no-bundle --ci -- --locked
 ```
 
-建置完成後，開啟 `src-tauri/target/debug/ai-skill-hub.exe`。首頁從空白開始。
+建置完成後，開啟 `src-tauri/target/debug/ai-skill-hub.exe`。正式版可從 [GitHub Releases](https://github.com/asahi1005/ai-skill-hub/releases) 下載 Windows x64 免安裝 ZIP，解壓縮後執行 `ai-skill-hub.exe`。桌面版會直接載入上次已儲存的匯入庫，初次使用可先授權偵測或輸入資料夾。
 
 1. 按「輸入 Skill 路徑」貼上資料夾或 `SKILL.md` 的完整路徑。也可按「偵測常用位置」，確認列出的目錄後按「允許掃描」。
 2. 選取 Skill，再按「加入匯入庫」。GitHub 套件可先用「從 GitHub 匯入」預覽，畫面會列出提交識別碼與檔案數。
@@ -57,6 +57,10 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 11. 桌面版從 GitHub 預覽匯入或檢查更新時，會將每個下載檔案與該提交檔案樹所列的 Git 物件識別碼比對。版本歷史的「比較此版本」會顯示從目前版本切到指定版本的檔案異動、執行屬性及安全線索增減。GitHub 更新預覽也會列出這些差異，供套用前檢視。先前已匯入的套件可比對儲存版本，來源核對會在下次下載時執行。[Git 物件格式](https://git-scm.com/docs/user-manual.html) · [GitHub 檔案樹 API](https://docs.github.com/en/rest/git/trees)
 12. 匯入庫的「相容性與格式轉換」可選擇 Codex、Claude Code 或 Gemini CLI，檢查格式、平台路徑及執行環境線索。系統會顯示要調整的 YAML 欄位，並保留 Markdown 正文與附件。工具權限或執行政策無法對應時，介面會標示需人工處理的項目。確認預覽後，將完整套件另存為指定資料夾中的 ZIP，保留原版本與已安裝檔案。[Agent Skills 規格](https://agentskills.io/specification) · [Claude Code 欄位](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Codex Skills](https://learn.chatgpt.com/docs/build-skills) · [Gemini CLI Skills](https://geminicli.com/docs/cli/creating-skills/)
 13. 在匯入庫按「產生風險報告」，可檢視目前版本的來源提交、靜態線索、文字比對涵蓋率、選定平台的相容性，以及從前一個儲存版本到目前版本的變化。審查分數採各類線索的最高分加總，上限 100。50 分起優先人工審查，15 至 49 分建議核對。報告不執行套件，並省略比對到的內容值。[OWASP 風險評估方法](https://community.owasp.org/OWASP_Risk_Rating_Methodology)
+
+常用操作在左側「管理工具」。偵測常用位置會保存名稱及路徑，可用「上次偵測紀錄」重新打開。已加入匯入庫的完整套件、分類和情境會在重開後保留。
+
+選取已匯入的 Skill，展開「部署與移除」即可封存，之後可從「封存清單」恢復。要從平台移除，選擇對應平台與範圍並確認「解除安裝」。如果是原先就安裝的 Skill，先匯入其原始資料夾，解除安裝前會核對原位置的套件。解除安裝會保留備份，可在相同平台及範圍還原。
 
 桌面程式將套件索引、附件、來源、安裝狀態與備份紀錄保存於應用程式本機資料目錄的 `catalog/skills.sqlite3`。
 

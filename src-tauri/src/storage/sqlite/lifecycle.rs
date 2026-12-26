@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
 
-use super::{write_deployment, CatalogError, InstallationError, SkillCatalog};
+use super::{
+    read_package_entries, same_deployed_entries, write_deployment, CatalogError, InstallationError,
+    SkillCatalog,
+};
 use crate::{
     domain::skill::DeploymentState,
     storage::{
@@ -27,6 +30,8 @@ pub enum LifecycleError {
     Pending(PathBuf),
     #[error("the managed folder changed or is missing at {0}")]
     Changed(PathBuf),
+    #[error("原本的 Skill 套件已變更。請重新匯入後再解除安裝。")]
+    SourceChanged,
     #[error("the Skill operation journal could not be read")]
     InvalidJournal,
     #[error(transparent)]
@@ -272,8 +277,31 @@ fn plan(
                  AND from_uninstall = 1 ORDER BY rowid DESC LIMIT 1",
                 params![location, target.platform, target.skill_id], |row| row.get(0),
             ).optional()?;
-            if id.is_some() {
+            let live = SkillSlot::Live;
+            if !target.root.occupied(target.name)? && id.is_some() {
                 return Ok(Plan::Complete(id));
+            }
+            let source_path = target.path.join("SKILL.md");
+            let source_matches: bool = connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM skills WHERE id = ?1 AND source_kind = 'local' AND source_location = ?2)
+                 AND NOT EXISTS (SELECT 1 FROM deployments WHERE location = ?3)",
+                params![target.skill_id, source_path.to_str(), location], |row| row.get(0),
+            )?;
+            if source_matches {
+                let identity = target.verify(&live, None)?;
+                let current = snapshot_backup(target.root, target.name, &live, &identity)?;
+                let saved = read_package_entries(connection, target.skill_id)?;
+                if !same_deployed_entries(&current, &saved) {
+                    return Err(LifecycleError::SourceChanged);
+                }
+                return Ok(Plan::Ready(Job {
+                    id: Uuid::new_v4().to_string(),
+                    action,
+                    from: live,
+                    to: SkillSlot::Held(Uuid::new_v4().to_string()),
+                    identity: Some(identity),
+                    copy_source: None,
+                }));
             }
         }
         return Err(LifecycleError::MissingDeployment(target.path.clone()));

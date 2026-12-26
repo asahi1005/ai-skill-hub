@@ -99,9 +99,11 @@ export default function NativeSkillControls({ skillId }: { skillId: number }) {
       {view && (
         <>
           <p className="path">{view.path}</p>
-          <p className="deployment-state">{view.state === 'enabled' ? '已啟用' : view.state === 'disabled' ? '已停用' : '尚未由 Hub 安裝'}</p>
+          <p className="deployment-state">{view.state === 'enabled' ? '已啟用' : view.state === 'disabled' ? '已停用' : view.external ? '原位置已安裝' : '尚未由 Hub 安裝'}</p>
           <div className="deployment-actions">
-            {view.state === null ? (
+            {view.external ? (
+              <button className="button outline" disabled={busy} onClick={() => confirm({ kind: 'uninstall' })}>解除安裝</button>
+            ) : view.state === null ? (
               <button className="button primary" disabled={busy} onClick={() => confirm({ kind: 'install' })}>安裝</button>
             ) : (
               <>
@@ -122,7 +124,7 @@ export default function NativeSkillControls({ skillId }: { skillId: number }) {
                     <time dateTime={new Date(backup.createdAt * 1000).toISOString()}>{new Date(backup.createdAt * 1000).toLocaleString()}</time>
                     <span className="path" title={backup.id}>{backup.id.slice(0, 8)}</span>
                   </div>
-                  <button className="button outline" disabled={busy || view.state !== null} onClick={() => confirm({ kind: 'restore', backup: backup.id })}>還原備份</button>
+                  <button className="button outline" disabled={busy || view.state !== null || view.external} onClick={() => confirm({ kind: 'restore', backup: backup.id })}>還原備份</button>
                 </li>
               ))}
             </ul>

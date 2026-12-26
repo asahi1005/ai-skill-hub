@@ -16,18 +16,19 @@ import SkillFilters, { SkillOrganizationForm } from './SkillFilters'
 import ProfileSwitcher from '../profiles/ProfileSwitcher'
 
 type Filter = 'all' | 'attention'
-type LibraryView = 'source' | 'examples' | 'imports'
+type LibraryView = 'source' | 'examples' | 'imports' | 'archived'
 
 export default function SkillDashboard() {
+  const native = isDesktop()
   const [skills, setSkills] = useState<DesktopSkill[]>([])
-  const [origin, setOrigin] = useState<string | null>(null)
-  const [view, setView] = useState<LibraryView>('source')
+  const [origin, setOrigin] = useState<string | null>(native ? '匯入庫' : null)
+  const [view, setView] = useState<LibraryView>(native ? 'imports' : 'source')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [tagFilter, setTagFilter] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [selectedPath, setSelectedPath] = useState<string>()
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(native)
   const [notices, setNotices] = useState<string[]>([])
   const [message, setMessage] = useState('')
   const [githubUrl, setGithubUrl] = useState('')
@@ -48,7 +49,8 @@ export default function SkillDashboard() {
   const githubDialog = useRef<HTMLDialogElement>(null)
   const localDialog = useRef<HTMLDialogElement>(null)
   const watchDialog = useRef<HTMLDialogElement>(null)
-  const native = isDesktop()
+  const archiveDialog = useRef<HTMLDialogElement>(null)
+  const [archiveItem, setArchiveItem] = useState<{ id: number; name: string }>()
   const detectionAvailable = native || canDetectSkills()
   const importsAvailable = native || canUseImportLibrary()
 
@@ -70,7 +72,20 @@ export default function SkillDashboard() {
   const selected = detail && selectedId !== undefined && detail.catalogId === selectedId ? detail : summary
 
   useEffect(() => {
-    if (selectedId === undefined) return
+    if (!native) return
+    let cancelled = false
+    void desktop.library().then(items => {
+      if (!cancelled) setSkills(items)
+    }, error => {
+      if (!cancelled) setNotices([desktopError(error, '無法開啟匯入庫。')])
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [native])
+
+  useEffect(() => {
+    if (selectedId === undefined || view === 'archived') return
     let cancelled = false
     void desktop.skill(selectedId).then(skill => {
       if (!cancelled) { setDetail(skill); setDetailError(undefined) }
@@ -78,7 +93,7 @@ export default function SkillDashboard() {
       if (!cancelled) setDetailError({ id: selectedId, text: desktopError(error, '無法讀取 Skill 詳情。') })
     })
     return () => { cancelled = true }
-  }, [summary, selectedId])
+  }, [summary, selectedId, view])
 
   useEffect(() => {
     if (!watchToken) return
@@ -133,13 +148,43 @@ export default function SkillDashboard() {
     setWatchToken(undefined)
   }
 
-  async function openImports() {
+  async function openImports(archived = false) {
     setLoading(true)
     setNotices([])
     try {
-      showLibrary(native ? await desktop.library() : await readImportedSkills(), '匯入庫', 'imports')
+      showLibrary(native ? await desktop.library(archived) : await readImportedSkills(),
+        archived ? '封存清單' : '匯入庫', archived ? 'archived' : 'imports')
     } catch (error) {
       setNotices([desktopError(error, native ? '無法開啟匯入庫。' : '無法開啟匯入庫。請確認瀏覽器允許本機儲存。')])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function openLastScan() {
+    setLoading(true)
+    try {
+      const results = await desktop.lastScan()
+      if (results) showLibrary(results, '上次偵測紀錄')
+      else setMessage('尚無偵測紀錄。')
+    } catch (error) {
+      setNotices([desktopError(error, '無法讀取上次偵測紀錄。')])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function setArchived(id: number, archived: boolean) {
+    setLoading(true)
+    setNotices([])
+    setMessage('')
+    try {
+      await desktop.archive(id, archived)
+      setSkills(items => items.filter(item => item.catalogId !== id))
+      setDetail(undefined)
+      setMessage(archived ? '已移到封存清單。' : '已恢復到匯入庫。')
+    } catch (error) {
+      setNotices([desktopError(error, '無法變更封存狀態。')])
     } finally {
       setLoading(false)
     }
@@ -279,22 +324,6 @@ export default function SkillDashboard() {
           <span className="brand-mark" aria-hidden="true">✦</span>
           <h1>AI Skill Hub</h1>
         </div>
-        <div className="topbar-actions">
-          {native && <ProfileSwitcher onApplied={() => setDeploymentRevision(value => value + 1)} />}
-          <button className="button subtle" disabled={loading} onClick={() => showLibrary(exampleSkills, '內建範例', 'examples')}>載入範例</button>
-          {!native && <button className="button subtle" disabled={loading} onClick={() => filePicker.current?.click()}>開啟單檔</button>}
-          {importsAvailable && (
-            <>
-              <button className="button subtle" disabled={loading} onClick={() => {
-                setGithubError('')
-                githubDialog.current?.showModal()
-              }}>從 GitHub 匯入</button>
-              <button className="button subtle" disabled={loading} onClick={() => void openImports()}>開啟匯入庫</button>
-            </>
-          )}
-          {origin && <button className="button primary" disabled={loading} onClick={selectFolder}>{native ? '輸入 Skill 路徑' : '選取 Skill 資料夾'}</button>}
-          {origin && detectionAvailable && <button className="button subtle" disabled={loading} onClick={openDetection}>偵測常用位置</button>}
-        </div>
         <input
           ref={node => {
             folderPicker.current = node
@@ -347,7 +376,9 @@ export default function SkillDashboard() {
       {detectionAvailable && (
         <dialog ref={permissionDialog} className="panel permission-dialog" aria-labelledby="permission-title" aria-describedby="permission-summary">
           <h2 id="permission-title">允許掃描常用的 Skill 資料夾？</h2>
-          <p id="permission-summary">這次掃描只讀取下列位置的 SKILL.md，結果只保留在目前頁面。下次掃描會再詢問。</p>
+          <p id="permission-summary">{native
+            ? '這次掃描只讀取下列位置的 SKILL.md，並在本機保存上次的偵測清單。下次掃描仍會再詢問。'
+            : '這次掃描只讀取下列位置的 SKILL.md。下次掃描會再詢問。'}</p>
           <dl className="scan-locations">
             {native && locations?.map(location => (
               <div key={location.path}>
@@ -395,20 +426,65 @@ export default function SkillDashboard() {
         </dialog>
       )}
 
-      <main className="page">
+      {native && (
+        <dialog ref={archiveDialog} className="panel permission-dialog" aria-labelledby="archive-title">
+          <h2 id="archive-title">封存 Skill？</h2>
+          <p>{archiveItem?.name} 會從匯入庫移到封存清單。日後可把它恢復。要從平台移除檔案，請使用「部署與移除」裡的解除安裝。</p>
+          <div className="dialog-actions">
+            <button type="button" className="button outline" onClick={() => archiveDialog.current?.close()}>取消</button>
+            <button type="button" className="button primary" onClick={() => {
+              archiveDialog.current?.close()
+              if (archiveItem) void setArchived(archiveItem.id, true)
+            }}>確認封存</button>
+          </div>
+        </dialog>
+      )}
+
+      <div className="workspace-layout">
+        <aside className="workspace-sidebar" aria-label="工作區導覽">
+          <details className="workspace-menu">
+            <summary>管理工具</summary>
+            <nav className="workspace-actions" aria-label="Skill 管理工具">
+              {importsAvailable && <button className="button outline" disabled={loading} onClick={() => void openImports()} aria-current={view === 'imports' ? 'page' : undefined}>開啟匯入庫</button>}
+              {detectionAvailable && <button className="button outline" disabled={loading} onClick={openDetection}>偵測常用位置</button>}
+              <button className="button outline" disabled={loading} onClick={selectFolder}>{native ? '輸入 Skill 路徑' : '選取 Skill 資料夾'}</button>
+              {native && (
+                <>
+                  <ProfileSwitcher onApplied={() => setDeploymentRevision(value => value + 1)} />
+                  <button className="button outline" disabled={loading} onClick={() => void openLastScan()}>上次偵測紀錄</button>
+                  <button className="button outline" disabled={loading} onClick={() => void openImports(true)} aria-current={view === 'archived' ? 'page' : undefined}>封存清單</button>
+                </>
+              )}
+              <details className="workspace-extra">
+                <summary>其他來源</summary>
+                <div className="workspace-actions">
+                  <button className="button outline" disabled={loading} onClick={() => showLibrary(exampleSkills, '內建範例', 'examples')}>載入範例</button>
+                  {!native && <button className="button outline" disabled={loading} onClick={() => filePicker.current?.click()}>開啟單檔</button>}
+                  {importsAvailable && <button className="button outline" disabled={loading} onClick={() => {
+                    setGithubError('')
+                    githubDialog.current?.showModal()
+                  }}>從 GitHub 匯入</button>}
+                </div>
+              </details>
+            </nav>
+          </details>
+        </aside>
+        <main className="page">
         <section className="library-heading" aria-labelledby="library-title">
           <div>
-            <h2 id="library-title">Skill 資料庫</h2>
-            {origin && <p>檢視所選來源的 Skill 名稱、中繼資料、格式問題及原文。</p>}
+            <h2 id="library-title">{view === 'imports' ? '我的 Skill' : view === 'archived' ? '已封存的 Skill' : 'Skill 資料庫'}</h2>
           </div>
-          {origin && (
+          {origin && (view === 'source' || view === 'examples') && (
             <div className="source-info">
               <span>目前來源</span>
               <strong>{origin}</strong>
               {watchScope && (watchToken
                 ? <button type="button" className="clear-source" onClick={() => { setWatchToken(undefined); setMessage('已停止監控。') }}>停止監控</button>
                 : <button type="button" className="clear-source" disabled={loading} onClick={() => watchDialog.current?.showModal()}>監控變更</button>)}
-              <button className="clear-source" disabled={loading} onClick={() => showLibrary([], null)}>清除結果</button>
+              {view === 'source' && <button className="clear-source" disabled={loading} onClick={() => {
+                if (native) void openImports()
+                else showLibrary([], null)
+              }}>關閉來源</button>}
             </div>
           )}
         </section>
@@ -421,10 +497,10 @@ export default function SkillDashboard() {
 
         {message && <p className="notice" role="status">{message}</p>}
 
-        {origin === null ? (
+        {origin === null || (view === 'imports' && !skills.length && !loading) ? (
           <section className="panel welcome" aria-labelledby="welcome-title">
             <h3 id="welcome-title">從 Skill 資料夾開始</h3>
-            <p>{native ? '輸入 Skill 資料夾路徑，或在授權後偵測常用位置。' : '在系統選擇器選取資料夾，或貼上資料夾路徑。只會在瀏覽器內唯讀解析所選範圍內的 SKILL.md。'}</p>
+            <p>{native ? '偵測或輸入資料夾後，把要管理的 Skill 加入匯入庫。下次開啟時會直接載入。' : '在系統選擇器選取資料夾，或貼上資料夾路徑。只會在瀏覽器內唯讀解析所選範圍內的 SKILL.md。'}</p>
             <div className="welcome-actions">
               <button className="button primary" disabled={loading} onClick={selectFolder}>{native ? '輸入 Skill 路徑' : '選取 Skill 資料夾'}</button>
               {detectionAvailable && <button className="button outline" disabled={loading} onClick={openDetection}>偵測常用位置</button>}
@@ -469,9 +545,10 @@ export default function SkillDashboard() {
                 </ul>
               ) : (
                 <p className="empty" role="status">
-                  {skills.length && '沒有符合目前條件的 Skill。'}
-                  {!skills.length && view === 'imports' && '匯入庫目前是空的。從本機或 GitHub 開啟 Skill，即可加入匯入庫。'}
-                  {!skills.length && view !== 'imports' && '在所選來源找不到 SKILL.md。請選取包含 Skill 的資料夾，或直接開啟 SKILL.md。'}
+                  {loading ? '正在讀取 Skill…'
+                    : skills.length ? '沒有符合目前條件的 Skill。'
+                    : view === 'archived' ? '目前沒有封存項目。'
+                    : '在所選來源找不到 SKILL.md。'}
                 </p>
               )}
             </section>
@@ -489,7 +566,9 @@ export default function SkillDashboard() {
                   <p className="path">{selected.path}</p>
                   {selected.platforms && <p className="platforms detail-platforms">{selected.platforms.join(' · ')}</p>}
                   {selected.remoteUrl && <a className="remote-source" href={selected.remoteUrl} target="_blank" rel="noopener noreferrer">查看 GitHub 原文</a>}
-                  {importsAvailable && view === 'source' && selected.source && (!native || selected.localFolder || selected.previewId) && (
+                  {importsAvailable && view === 'source' && (native
+                    ? selected.issues.length === 0 && (selected.localFolder || selected.previewId)
+                    : selected.source) && (
                     <button className="button outline import-action" disabled={loading} onClick={() => void storeSkill(selected)}>加入匯入庫</button>
                   )}
                   {selected.description && <p className="description">{selected.description}</p>}
@@ -498,46 +577,62 @@ export default function SkillDashboard() {
                   {native && selected.commit && selected.previewId && <p className="notice">已核對下載檔案與來源提交的內容。</p>}
                   {selected.fileCount !== undefined && <p className="description">{selected.fileCount} 個套件檔案</p>}
                   {detailError && detailError.id === selectedId && <p className="issues" role="alert">{detailError.text}</p>}
-                  {selectedId !== undefined && summary?.organization && (
+                  {selectedId !== undefined && showClassification && summary?.organization && (
                     <SkillOrganizationForm key={`organization-${selectedId}`} skillId={selectedId} data={summary.organization} onSaved={organization => {
                       setSkills(items => items.map(skill => skill.catalogId === selectedId ? { ...skill, organization } : skill))
                     }} />
                   )}
-                  {selectedId !== undefined && (
-                    <NativeVersionControls
-                      key={`versions-${selectedId}-${historyRevision}`}
-                      skillId={selectedId}
-                      canCheckUpdate={selected.path.startsWith('https://github.com/')}
-                      onChanged={() => refreshCatalogItem(selectedId)}
-                    />
+                  {selectedId !== undefined && view === 'archived' && (
+                    <button className="button primary" disabled={loading} onClick={() => void setArchived(selectedId, false)}>恢復到匯入庫</button>
                   )}
-                  {selectedId !== undefined && !selected.path.startsWith('https://github.com/') && selected.source && (
-                    <SkillEditor key={`editor-${selectedId}`} skillId={selectedId} onSaved={() => {
-                      setHistoryRevision(revision => revision + 1)
-                      refreshCatalogItem(selectedId)
-                    }} />
+                  {selectedId !== undefined && showClassification && (
+                    <div className="skill-sections">
+                      <details className="skill-options">
+                        <summary>部署與移除</summary>
+                        <NativeSkillControls key={`deployment-${selectedId}-${deploymentRevision}`} skillId={selectedId} />
+                        <button className="button outline archive-action" disabled={loading} onClick={() => {
+                          setArchiveItem({ id: selectedId, name: selected.name })
+                          archiveDialog.current?.showModal()
+                        }}>封存 Skill</button>
+                      </details>
+                      <details className="skill-options">
+                        <summary>版本與安全檢查</summary>
+                        <NativeVersionControls
+                          key={`versions-${selectedId}-${historyRevision}`}
+                          skillId={selectedId}
+                          canCheckUpdate={selected.path.startsWith('https://github.com/')}
+                          onChanged={() => refreshCatalogItem(selectedId)}
+                        />
+                        {!selected.path.startsWith('https://github.com/') && selected.source && (
+                          <SkillEditor key={`editor-${selectedId}`} skillId={selectedId} onSaved={() => {
+                            setHistoryRevision(revision => revision + 1)
+                            refreshCatalogItem(selectedId)
+                          }} />
+                        )}
+                        <SkillReport key={`report-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />
+                        <CompatibilityPanel key={`compatibility-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />
+                        <StaticScanPanel key={`static-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />
+                      </details>
+                    </div>
                   )}
-                  {selectedId !== undefined && <NativeSkillControls key={`deployment-${selectedId}-${deploymentRevision}`} skillId={selectedId} />}
-                  {selectedId !== undefined && <SkillReport key={`report-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
-                  {selectedId !== undefined && <CompatibilityPanel key={`compatibility-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
-                  {selectedId !== undefined && <StaticScanPanel key={`static-${selectedId}-${selected.activeVersionId ?? ''}`} skillId={selectedId} />}
                   {selected.issues.length > 0 && (
                     <ul className="issues" aria-label="格式檢查結果">
                       {selected.issues.map(issue => <li key={issue}>{issue}</li>)}
                     </ul>
                   )}
                   {selected.source && (
-                    <div className="source-code">
-                      <h5>SKILL.md 原文</h5>
+                    <details className="source-code skill-options">
+                      <summary>SKILL.md 原文</summary>
                       <pre tabIndex={0}><code>{selected.source}</code></pre>
-                    </div>
+                    </details>
                   )}
                 </div>
               ) : <p className="empty">清單中的 Skill 會顯示在這裡。</p>}
             </section>
           </div>
         )}
-      </main>
+        </main>
+      </div>
     </div>
   )
 }

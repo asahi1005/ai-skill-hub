@@ -18,6 +18,7 @@ export default function ProfileSwitcher({ onApplied }: { onApplied: () => void }
   const [profiles, setProfiles] = useState<WorkProfile[]>([])
   const [lastApplied, setLastApplied] = useState<number | null>(null)
   const [library, setLibrary] = useState<DesktopSkill[]>([])
+  const [archived, setArchived] = useState<DesktopSkill[]>([])
   const [profile, setProfile] = useState<WorkProfile>()
   const [name, setName] = useState('')
   const [selection, setSelection] = useState<ProfileSelection>(emptySelection)
@@ -57,10 +58,11 @@ export default function ProfileSwitcher({ onApplied }: { onApplied: () => void }
   }
 
   async function reload() {
-    const [saved, imported] = await Promise.all([desktop.profiles(), desktop.library()])
+    const [saved, imported, removed] = await Promise.all([desktop.profiles(), desktop.library(), desktop.library(true)])
     setProfiles(saved.profiles)
     setLastApplied(saved.lastApplied)
     setLibrary(imported)
+    setArchived(removed)
     choose(saved.profiles.find(item => item.id === profile?.id) ?? saved.profiles[0])
   }
 
@@ -134,6 +136,13 @@ export default function ProfileSwitcher({ onApplied }: { onApplied: () => void }
               const id = skill.catalogId
               return id === undefined ? [] : [<label key={id} title={skill.path}>
                 <input type="checkbox" checked={selection.skillIds.includes(id)} onChange={event => change({ ...selection, skillIds: toggle(selection.skillIds, id, event.currentTarget.checked) })} />{skill.name}
+              </label>]
+            })}
+            {archived.flatMap(skill => {
+              const id = skill.catalogId
+              return id === undefined || !selection.skillIds.includes(id) ? [] : [<label key={id}>
+                <input type="checkbox" checked onChange={() => change({ ...selection, skillIds: toggle(selection.skillIds, id, false) })} />
+                {skill.name}（已封存）
               </label>]
             })}
             {library.length === 0 && <p>先匯入至少一個 Skill。</p>}

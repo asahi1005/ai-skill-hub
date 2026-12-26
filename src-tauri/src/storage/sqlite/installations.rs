@@ -15,12 +15,17 @@ use crate::{
     },
 };
 
-use super::{read_package_entries, read_skill, write_deployment, CatalogError, SkillCatalog};
+use super::{
+    read_package_entries, read_skill, skill_is_archived, write_deployment, CatalogError,
+    SkillCatalog,
+};
 
 #[derive(Debug, Error)]
 pub enum InstallationError {
     #[error("the requested Skill is not in the catalog")]
     MissingSkill,
+    #[error("請先從封存清單恢復此 Skill，再部署到平台。")]
+    ArchivedSkill,
     #[error(transparent)]
     InvalidManifest(InvalidManifest),
     #[error("the selected platform cannot use this Skill directory name")]
@@ -73,6 +78,9 @@ impl SkillCatalog {
         // its identity before moving it. Both interruption points are retryable.
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if skill_is_archived(&transaction, id)? {
+            return Err(InstallationError::ArchivedSkill);
+        }
         if let Some(expected) = approved_entries {
             if read_skill(&transaction, id)?.as_ref() != Some(skill)
                 || read_package_entries(&transaction, id)? != expected

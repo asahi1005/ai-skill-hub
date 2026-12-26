@@ -86,7 +86,7 @@ impl SkillCatalog {
         }
         for id in &settings.skill_ids {
             let present: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM skills WHERE id = ?1)",
+                "SELECT EXISTS(SELECT 1 FROM skills WHERE id = ?1 AND archived = 0)",
                 [id],
                 |row| row.get(0),
             )?;

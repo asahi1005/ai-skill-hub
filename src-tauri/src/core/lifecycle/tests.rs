@@ -37,6 +37,33 @@ fn import_sample(catalog: &SkillCatalog, base: &Path) -> i64 {
 }
 
 #[test]
+fn archives_an_original_import_only_if_the_platform_contents_still_match() {
+    let temp = tempdir().unwrap();
+    let catalog = SkillCatalog::open(":memory:").unwrap();
+    let target = target(temp.path(), Platform::ClaudeCode);
+    let id = import_sample(&catalog, &target.root());
+    let original = target.root().join("weekly-digest");
+    let asset = original.join("assets/data.bin");
+    fs::write(&asset, [0, 11, 255]).unwrap();
+
+    assert!(matches!(
+        uninstall_skill(&catalog, id, &target),
+        Err(LifecycleError::SourceChanged)
+    ));
+    assert_eq!(fs::read(&asset).unwrap(), [0, 11, 255]);
+    assert!(list_skill_backups(&catalog, id, &target)
+        .unwrap()
+        .is_empty());
+
+    assert_eq!(import_local_folder(&catalog, &original).unwrap(), id);
+    let backup = uninstall_skill(&catalog, id, &target).unwrap();
+    assert!(!original.exists());
+    assert_eq!(uninstall_skill(&catalog, id, &target).unwrap(), backup);
+    restore_skill_backup(&catalog, id, &target, &backup).unwrap();
+    assert_eq!(fs::read(asset).unwrap(), [0, 11, 255]);
+}
+
+#[test]
 fn disabling_hides_the_skill_and_enabling_preserves_local_edits() {
     let temp = tempdir().unwrap();
     let catalog = SkillCatalog::open(":memory:").unwrap();

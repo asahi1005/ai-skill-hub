@@ -57,6 +57,7 @@ export interface TargetRequest {
 export interface TargetView {
   path: string
   state: 'enabled' | 'disabled' | null
+  external: boolean
   backups: { id: string; createdAt: number; fromUninstall: boolean }[]
 }
 
@@ -186,7 +187,9 @@ export const desktop = {
     if (skill.localFolder) return invoke<number>('hub_import', { request: { kind: 'local', folder: skill.localFolder } })
     throw new Error('No native import source')
   },
-  library: () => invoke<DesktopSkill[]>('hub_library'),
+  library: (archived = false) => invoke<DesktopSkill[]>('hub_library', { archived }),
+  archive: (skillId: number, archived: boolean) => invoke<void>('hub_archive', { skillId, archived }),
+  lastScan: () => invoke<DesktopSkill[] | null>('hub_last_scan'),
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
   skillReport: (skillId: number, target: Platform) =>
     invoke<SkillRiskReport>('hub_skill_report', { skillId, target }),

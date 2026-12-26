@@ -37,7 +37,7 @@ impl SkillCatalog {
             "SELECT skills.id, skills.name, coalesce(revision, 0), coalesce(favorite, 0),
                  coalesce(tags, '[]'), coalesce(requirements, '[]')
              FROM skills LEFT JOIN skill_organization ON skills.id = skill_organization.skill_id
-             ORDER BY skills.id",
+             WHERE skills.archived = 0 ORDER BY skills.id",
         )?;
         let mut rows = query.query([])?;
         let mut output = Vec::new();

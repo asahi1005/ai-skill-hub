@@ -94,6 +94,12 @@ async function launch(root, index) {
     run,
     waitText: (label, timeout) => until(() => run(`document.body.innerText.includes(${JSON.stringify(label)})`), label, timeout),
     click: (label, area) => until(() => run(`(() => { const btn = ${button(label, area)}; if (!btn) return false; btn.click(); return true })()`), label),
+    openGroup: label => until(() => run(`(() => {
+      const summary = [...document.querySelectorAll('summary')].find(node => node.textContent.trim() === ${JSON.stringify(label)} && node.getClientRects().length);
+      if (!summary) return false;
+      if (!summary.parentElement.open) summary.click();
+      return true;
+    })()`), label),
     fill: (selector, value) => run(`(() => { const input = document.querySelector(${JSON.stringify(selector)}); if (!input) throw Error('Input unavailable'); const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`),
     select: (label, value) => run(`(() => { const select = Array.from(document.querySelectorAll('.target-form label')).find(label => label.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector('select'); if (!select) throw Error('Select unavailable'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`),
     check: (label) => run(`(() => { const checkbox = Array.from(document.querySelectorAll('dialog[open] .sync-platforms label')).find(label => label.textContent.trim() === ${JSON.stringify(label)})?.querySelector('input'); if (!checkbox) throw Error('Checkbox unavailable'); if (!checkbox.checked) checkbox.click(); })()`),
@@ -113,7 +119,7 @@ async function fixture(root, name, bytes) {
 const temp = await realpath(tmpdir())
 const root = await mkdtemp(join(temp, 'skill-hub-desktop-'))
 const source = await fixture(root, 'desktop-fixture', Uint8Array.of(0, 255, 42))
-await fixture(join(root, '.claude', 'skills'), 'consent-fixture', Uint8Array.of(1))
+await fixture(join(root, '.codex', 'skills'), 'consent-fixture', Uint8Array.of(1))
 const destination = join(root, '.agents', 'skills', 'desktop-fixture')
 const asset = join(destination, 'assets', 'data.bin')
 let app
@@ -129,7 +135,9 @@ try {
   await app.click('偵測常用位置')
   await app.click('允許掃描', 'dialog[open]')
   await app.waitText('consent-fixture')
-  console.log('Desktop starts empty and scans known folders only after confirmation.')
+  assert.equal(await app.run("document.querySelector('.workspace-menu').open"), false)
+  await app.openGroup('管理工具')
+  console.log('The desktop starts with a collapsed sidebar and scans known folders only after confirmation.')
 
   await app.click('監控變更')
   await app.waitText('允許持續監控 Skill 變更？')
@@ -151,6 +159,7 @@ try {
   await app.waitText('已將 desktop-fixture 存入匯入庫')
   await app.click('開啟匯入庫')
   await app.waitText('2 個套件檔案')
+  await app.openGroup('部署與移除')
   await app.click('查看目標')
   await app.waitText('尚未由 Hub 安裝')
   await app.click('安裝', '.deployment-actions')
@@ -177,9 +186,16 @@ try {
 
   await app.close()
   app = await launch(root, 2)
-  await app.waitText('從 Skill 資料夾開始')
+  await app.waitText('2 個套件檔案')
+  await app.waitText('desktop-fixture')
+  assert.equal(await app.run("document.querySelector('.workspace-menu').open"), false)
+  assert.equal(await app.run("document.body.innerText.includes('AI 連線')"), false)
+  await app.openGroup('管理工具')
+  await app.click('上次偵測紀錄')
+  await app.waitText('consent-fixture')
   await app.click('開啟匯入庫')
   await app.waitText('2 個套件檔案')
+  await app.openGroup('部署與移除')
   await app.click('查看目標')
   await app.waitText('已啟用')
   await app.waitText('解除安裝備份')
@@ -225,6 +241,7 @@ try {
   await app.waitText('已將 desktop-fixture 存入匯入庫')
   assert.deepEqual(await readFile(asset), Buffer.from([0, 255, 42]))
   await app.click('開啟匯入庫')
+  await app.openGroup('版本與安全檢查')
   await app.click('查看版本歷史')
   await app.click('回退此版本', '.version-list')
   await app.click('確認回退', 'dialog[open]')
@@ -307,6 +324,7 @@ try {
   await app.waitText('已將 desktop-fixture 存入匯入庫')
   await app.click('開啟匯入庫')
   await app.waitText('4 個套件檔案')
+  await app.openGroup('版本與安全檢查')
   await app.click('靜態掃描')
   await app.waitText('可能寫入明文憑證')
   await app.waitText('腳本或可執行附件')
@@ -366,6 +384,7 @@ try {
 
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {
+    await app.openGroup('其他來源')
     await app.click('從 GitHub 匯入')
     await app.fill('dialog[open] input', github)
     await app.click('預覽套件', 'dialog[open]')
@@ -378,6 +397,7 @@ try {
     const remoteName = await app.run("Array.from(document.querySelectorAll('.skill-row strong')).map(name => name.textContent).find(name => name !== 'desktop-fixture')")
     assert.ok(remoteName)
     await app.chooseSkill(remoteName)
+    await app.openGroup('版本與安全檢查')
     await app.click('檢查 GitHub 更新')
     await until(() => app.run("document.body.innerText.includes('匯入庫已是 GitHub 來源的目前版本') || document.body.innerText.includes('GitHub 更新預覽')"), 'the GitHub update check', 125_000)
     if (await app.run("document.body.innerText.includes('GitHub 更新預覽')")) {
@@ -391,6 +411,43 @@ try {
     assert.match(githubReport, /儲存的來源提交\s+[0-9a-f]{40}/)
     console.log('The Windows desktop preview, import, update check, and risk report were verified against public GitHub.')
   }
+
+  await app.chooseSkill('desktop-fixture')
+  await app.openGroup('部署與移除')
+  await app.click('封存 Skill')
+  await app.click('確認封存', 'dialog[open]')
+  await app.waitText('已移到封存清單。')
+  assert.equal(await app.run("Array.from(document.querySelectorAll('.skill-row strong')).some(name => name.textContent === 'desktop-fixture')"), false)
+  await app.click('封存清單', '.workspace-actions')
+  await app.chooseSkill('desktop-fixture')
+  await app.click('恢復到匯入庫')
+  await app.waitText('已恢復到匯入庫。')
+  await app.click('開啟匯入庫')
+  await app.chooseSkill('desktop-fixture')
+  await app.waitText('Fixture tag')
+  assert.equal(await readFile(join(source, 'SKILL.md'), 'utf8'), scanManifest)
+  console.log('Desktop archives and restores a catalog item with its tags and source intact.')
+
+  await app.click('上次偵測紀錄')
+  await app.chooseSkill('consent-fixture')
+  await app.click('加入匯入庫')
+  await app.waitText('已將 consent-fixture 存入匯入庫。')
+  await app.click('開啟匯入庫')
+  await app.chooseSkill('consent-fixture')
+  await app.openGroup('部署與移除')
+  await app.select('平台', 'codex')
+  await app.click('查看目標')
+  await app.waitText('原位置已安裝')
+  const externalAsset = join(root, '.codex', 'skills', 'consent-fixture', 'assets', 'data.bin')
+  await app.click('解除安裝', '.deployment-actions')
+  await app.click('確認解除安裝', 'dialog[open]')
+  await app.waitText('解除安裝備份')
+  await assert.rejects(readFile(externalAsset), { code: 'ENOENT' })
+  await app.click('還原備份', '.backup-list')
+  await app.click('確認還原備份', 'dialog[open]')
+  await app.waitText('還原備份完成。')
+  assert.deepEqual(await readFile(externalAsset), Buffer.from([1]))
+  console.log('Desktop uninstalls an imported local Skill from its original platform and restores the exact attachment.')
 } catch (error) {
   if (app) {
     const status = await app.run("Array.from(document.querySelectorAll('[role=alert], .issues, .detail')).map(node => node.innerText).filter(Boolean).join('\\n').slice(0, 2000)").catch(() => '')

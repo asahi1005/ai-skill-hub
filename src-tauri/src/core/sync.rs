@@ -25,6 +25,8 @@ pub(crate) enum SyncError {
     InvalidTargets,
     #[error("匯入庫中找不到完整的套件，請先匯入 Skill。")]
     MissingPackage,
+    #[error("此 Skill 已封存。請先恢復，再部署。")]
+    ArchivedSkill,
     #[error("同步目標已變更，請重新預覽。")]
     TargetChanged,
     #[error("匯入庫中的套件已變更，請重新預覽同步。")]
@@ -91,6 +93,9 @@ pub(crate) fn preview_deployment(
             != targets.len()
     {
         return Err(SyncError::InvalidTargets);
+    }
+    if catalog.is_archived(skill_id)? {
+        return Err(SyncError::ArchivedSkill);
     }
     let (manifest, entries, version) = catalog
         .sync_package(skill_id)?

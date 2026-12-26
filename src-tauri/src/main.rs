@@ -16,6 +16,8 @@ fn main() {
             hub_github_preview,
             hub_import,
             hub_library,
+            hub_archive,
+            hub_last_scan,
             hub_skill,
             hub_target,
             hub_manage,
