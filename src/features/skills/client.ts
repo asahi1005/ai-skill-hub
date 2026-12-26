@@ -104,6 +104,14 @@ export interface VersionHistory {
   versions: { id: number; commit: string | null; createdAt: number; fileCount: number }[]
 }
 
+export interface CompatibilityPreview {
+  version: number
+  name: string
+  issues: { path: string; message: string; blocksExport: boolean }[]
+  changes: string[]
+  convertedManifest: string | null
+}
+
 export interface SecurityDiff {
   files: { path: string; change: 'added' | 'removed' | 'modified'; executableChanged: boolean }[]
   fileCount: number
@@ -159,6 +167,10 @@ export const desktop = {
   },
   library: () => invoke<DesktopSkill[]>('hub_library'),
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
+  compatibilityPreview: (skillId: number, target: Platform) =>
+    invoke<CompatibilityPreview>('hub_compatibility_preview', { skillId, target }),
+  compatibilityExport: (skillId: number, version: number, target: Platform, folder: string) =>
+    invoke<string>('hub_compatibility_export', { skillId, version, target, folder }),
   staticScan: async (skillId: number) => (await invoke<{ report: StaticScanReport }>('hub_static_scan', { skillId })).report,
   classify: async (skillId: number, organization: SkillOrganization) => (await invoke<{ organization: SkillOrganization }>('hub_classify', { skillId, request: { organization } })).organization,
   dependencies: async (skillId: number) => (await invoke<{ issues: DependencyIssue[] }>('hub_dependencies', { skillId })).issues,

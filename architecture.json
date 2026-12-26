@@ -374,7 +374,8 @@
         "src/features/skills/NativeSyncControls.tsx",
         "src/features/skills/NativeVersionControls.tsx",
         "src/features/skills/StaticScanPanel.tsx",
-        "src/features/skills/SecurityDiffPanel.tsx"
+        "src/features/skills/SecurityDiffPanel.tsx",
+        "src/features/skills/CompatibilityPanel.tsx"
       ],
       "fileNotes": {
         "src/features/skills/SkillDashboard.tsx": "顯示 Skill 清單及平台狀態。",
@@ -384,13 +385,15 @@
         "src/features/skills/NativeSyncControls.tsx": "預覽所選平台的同步結果及確認安裝。",
         "src/features/skills/NativeVersionControls.tsx": "顯示匯入庫版本、GitHub 更新預覽與回退操作。",
         "src/features/skills/StaticScanPanel.tsx": "掃描匯入庫目前版本，依檔案和行數呈現安全線索，並標記宣告或推定權限。",
-        "src/features/skills/SecurityDiffPanel.tsx": "在歷史版本比較與 GitHub 更新預覽顯示安全差異。"
+        "src/features/skills/SecurityDiffPanel.tsx": "在歷史版本比較與 GitHub 更新預覽顯示安全差異。",
+        "src/features/skills/CompatibilityPanel.tsx": "選擇平台並預覽相容性和格式調整，確認後匯出 ZIP。"
       },
       "dependsOn": [
         "dashboard-ipc",
         "browser-scan",
         "installed-scan",
-        "manifest-import"
+        "manifest-import",
+        "compatibility"
       ],
       "statusMode": "auto"
     },
@@ -528,16 +531,22 @@
       "description": "評估平台間的路徑、格式及依賴差異並協助轉換。",
       "files": [
         "src-tauri/src/compatibility/check.rs",
-        "src-tauri/src/compatibility/convert.rs"
+        "src-tauri/src/compatibility/convert.rs",
+        "src-tauri/src/compatibility/mod.rs",
+        "src-tauri/src/compatibility/convert/tests.rs"
       ],
       "fileNotes": {
-        "src-tauri/src/compatibility/check.rs": "檢查 Skill 在指定目標平台的相容性。",
-        "src-tauri/src/compatibility/convert.rs": "依相容性結果轉換可移植的 Skill 設定。"
+        "src-tauri/src/compatibility/check.rs": "針對 Codex、Claude Code 或 Gemini CLI，辨識宣告、路徑與環境依賴的差異。",
+        "src-tauri/src/compatibility/convert.rs": "預覽可安全改寫的 YAML 欄位，經確認後匯出完整 ZIP 套件。",
+        "src-tauri/src/compatibility/mod.rs": "串接已儲存 Skill 的相容性檢查與轉換匯出。",
+        "src-tauri/src/compatibility/convert/tests.rs": "驗證權限保留、版本核對、附件完整及禁止覆寫。"
       },
       "dependsOn": [
         "discovery",
         "platform",
-        "dependencies"
+        "dependencies",
+        "deployment",
+        "storage"
       ],
       "statusMode": "auto"
     },
@@ -1381,6 +1390,58 @@
     {
       "from": "src/features/skills/SecurityDiffPanel.tsx",
       "to": "src/features/skills/StaticScanPanel.tsx"
+    },
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "src-tauri/src/compatibility/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/mod.rs",
+      "to": "src-tauri/src/compatibility/check.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/mod.rs",
+      "to": "src-tauri/src/compatibility/convert.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/check.rs",
+      "to": "src-tauri/src/platform/mod.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/check.rs",
+      "to": "src-tauri/src/core/installation.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/convert.rs",
+      "to": "src-tauri/src/core/parser.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/convert.rs",
+      "to": "src-tauri/src/storage/sqlite.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/convert.rs",
+      "to": "src-tauri/src/storage/install_files.rs"
+    },
+    {
+      "from": "src-tauri/src/compatibility/convert.rs",
+      "to": "src-tauri/Cargo.toml"
+    },
+    {
+      "from": "src-tauri/src/compatibility/convert/tests.rs",
+      "to": "src-tauri/src/compatibility/convert.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/compatibility/convert.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/CompatibilityPanel.tsx"
+    },
+    {
+      "from": "src/features/skills/CompatibilityPanel.tsx",
+      "to": "src/features/skills/client.ts"
     }
   ]
 }

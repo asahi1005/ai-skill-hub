@@ -35,6 +35,8 @@ fn main() {
             hub_profile_preview,
             hub_profile_apply,
             hub_static_scan,
+            hub_compatibility_preview,
+            hub_compatibility_export,
         ])
         .setup(|app| {
             let environment = DesktopEnvironment::new(app.path().home_dir()?);

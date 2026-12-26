@@ -283,7 +283,7 @@ fn selected_directory(parent: &Dir, name: &str, create: bool) -> io::Result<Dir>
     open_directory(parent, Path::new(name))
 }
 
-fn validate_entries(
+pub(crate) fn validate_entries(
     entries: &[PackageEntry],
 ) -> Result<BTreeMap<&str, &PackageEntry>, PackageError> {
     if entries.len() > MAX_ENTRIES {

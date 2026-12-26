@@ -51,6 +51,10 @@ pub fn parse_skill(
 }
 
 pub(crate) fn manifest_fields(text: &str) -> Result<Map<String, Value>, ParseError> {
+    manifest_parts(text).map(|(fields, _)| fields)
+}
+
+pub(crate) fn manifest_parts(text: &str) -> Result<(Map<String, Value>, &str), ParseError> {
     if text.len() > MAX_MANIFEST_BYTES {
         return Err(ParseError::TooLarge);
     }
@@ -62,13 +66,13 @@ pub(crate) fn manifest_fields(text: &str) -> Result<Map<String, Value>, ParseErr
         return Err(ParseError::MissingFrontmatter);
     }
     let mut length = 0;
-    loop {
+    let closing = loop {
         let line = lines.next().ok_or(ParseError::MissingFrontmatter)?;
         if marker(line) {
-            break;
+            break line;
         }
         length += line.len();
-    }
+    };
     let mut options = Options::default();
     options.strict_booleans = true;
     options.duplicate_keys = DuplicateKeyPolicy::Error;
@@ -76,7 +80,7 @@ pub(crate) fn manifest_fields(text: &str) -> Result<Map<String, Value>, ParseErr
         serde_saphyr::from_str_with_options(&text[first.len()..first.len() + length], options)
             .map_err(|_| ParseError::InvalidFrontmatter)?;
     match values {
-        Value::Object(fields) => Ok(fields),
+        Value::Object(fields) => Ok((fields, &text[first.len() + length + closing.len()..])),
         _ => Err(ParseError::InvalidFrontmatter),
     }
 }

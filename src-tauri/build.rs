@@ -28,6 +28,8 @@ fn main() {
             "hub_profile_preview",
             "hub_profile_apply",
             "hub_static_scan",
+            "hub_compatibility_preview",
+            "hub_compatibility_export",
         ]),
     ))
     .expect("failed to build the desktop command permissions");

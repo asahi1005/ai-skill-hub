@@ -32,7 +32,7 @@ pub(super) fn selected_skill(
     Ok(skill)
 }
 
-pub(super) fn validate_target_skill(
+pub(crate) fn validate_target_skill(
     skill: &SkillManifest,
     platform: Platform,
 ) -> Result<(), InstallationError> {

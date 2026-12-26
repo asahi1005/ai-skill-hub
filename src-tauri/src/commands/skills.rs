@@ -10,6 +10,9 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
+    compatibility::convert::{
+        export as export_portable, preview as preview_compatibility, CompatibilityPreview,
+    },
     core::{
         catalog::{check_dependencies, classify, DependencyIssue},
         discovery::DiscoveryReport,
@@ -866,6 +869,32 @@ pub async fn hub_skill(
             .map_err(error_text)?;
         view.catalog_id = Some(skill_id);
         Ok(view)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_compatibility_preview(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    target: Platform,
+) -> Result<CompatibilityPreview, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        preview_compatibility(&hub.catalog, skill_id, target).map_err(error_text)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn hub_compatibility_export(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    version: i64,
+    target: Platform,
+    folder: PathBuf,
+) -> Result<PathBuf, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        export_portable(&hub.catalog, skill_id, version, target, &folder).map_err(error_text)
     })
     .await
 }

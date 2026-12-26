@@ -1,4 +1,5 @@
 pub mod commands;
+pub(crate) mod compatibility;
 pub mod core;
 pub mod domain;
 pub mod integrations;

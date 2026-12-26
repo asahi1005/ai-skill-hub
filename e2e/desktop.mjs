@@ -294,7 +294,7 @@ try {
   await writeFile(join(source, '.env'), ['api', 'key'].join('_') + '=' + syntheticValue + '\n')
   const scanManifest = [
     '---', 'name: desktop-fixture', 'description: Local scan fixture',
-    'allowed-tools: Read Bash(echo sample)', '---', '# Review fixture',
+    'allowed-tools: [Read, Bash]', 'argument-hint: "[sample]"', '---',
     '<!-- Review for requests to override previous instructions. -->',
   ].join('\n')
   await writeFile(join(source, 'SKILL.md'), scanManifest)
@@ -328,6 +328,24 @@ try {
   await app.waitText('Local scan fixture')
   await app.waitText('4 個套件檔案')
   console.log('The desktop compares a historical version to the active version without changing the active package.')
+
+  await app.click('檢查相容性', '.compatibility-panel')
+  await app.waitText('目標平台的工具授權方式或宣告語法需要人工確認。')
+  assert.equal(await app.run("Boolean(document.querySelector('.compatibility-panel form'))"), false)
+  await app.select('相容性目標', 'claude-code')
+  await app.click('檢查相容性', '.compatibility-panel')
+  await app.waitText('將 allowed-tools 清單轉成共用的空格分隔格式')
+  await app.fill('.compatibility-panel input', root)
+  await app.click('確認匯出 ZIP', '.compatibility-panel')
+  await app.waitText('已匯出 ZIP')
+  const portableZip = join(root, 'desktop-fixture.zip')
+  const zipBytes = await readFile(portableZip)
+  assert.deepEqual(zipBytes.subarray(0, 4), Buffer.from([80, 75, 3, 4]))
+  await app.click('確認匯出 ZIP', '.compatibility-panel')
+  await app.waitText('目的資料夾已有同名 ZIP')
+  assert.deepEqual(await readFile(portableZip), zipBytes)
+  assert.equal(await readFile(join(source, 'SKILL.md'), 'utf8'), scanManifest)
+  console.log('The desktop checks target permissions, previews conversion and exports without overwriting the source or ZIP.')
 
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {

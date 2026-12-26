@@ -55,6 +55,7 @@ pnpm tauri build --debug --no-bundle --ci -- --locked
 9. 在匯入庫按「靜態掃描」，可唯讀檢視當前版本中的腳本、程式附件及可能的明文憑證。結果提供檔案、行號及規則，偵測值留在本機套件內。介面會顯示文字比對涵蓋的檔案數，發現需要人工核對。[OWASP 靜態分析說明](https://community.owasp.org/Source_Code_Analysis_Tools)
 10. 「靜態掃描」也會標示可能意圖覆寫既有指示或揭露內部提示的文字。權限提示區分 `SKILL.md` 的 `allowed-tools` 宣告，以及腳本中可能讀寫檔案、使用網路或執行命令的線索。掃描在本機完成，結果供人工審查，實際授權由 AI 平台控制。[OWASP 提示注入說明](https://genai.owasp.org/glossary/prompt-injection/) · [Claude Code 工具宣告規格](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)
 11. 桌面版從 GitHub 預覽匯入或檢查更新時，會將每個下載檔案與該提交檔案樹所列的 Git 物件識別碼比對。版本歷史的「比較此版本」會顯示從目前版本切到指定版本的檔案異動、執行屬性及安全線索增減。GitHub 更新預覽也會列出這些差異，供套用前檢視。先前已匯入的套件可比對儲存版本，來源核對會在下次下載時執行。[Git 物件格式](https://git-scm.com/docs/user-manual.html) · [GitHub 檔案樹 API](https://docs.github.com/en/rest/git/trees)
+12. 匯入庫的「相容性與格式轉換」可選擇 Codex、Claude Code 或 Gemini CLI，檢查格式、平台路徑及執行環境線索。系統會顯示要調整的 YAML 欄位，並保留 Markdown 正文與附件。工具權限或執行政策無法對應時，介面會標示需人工處理的項目。確認預覽後，將完整套件另存為指定資料夾中的 ZIP，保留原版本與已安裝檔案。[Agent Skills 規格](https://agentskills.io/specification) · [Claude Code 欄位](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Codex Skills](https://learn.chatgpt.com/docs/build-skills) · [Gemini CLI Skills](https://geminicli.com/docs/cli/creating-skills/)
 
 桌面程式將套件索引、附件、來源、安裝狀態與備份紀錄保存於應用程式本機資料目錄的 `catalog/skills.sqlite3`。
 
