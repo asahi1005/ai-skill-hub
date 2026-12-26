@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "AI Skill Hub",
-  "description": "V1.0 聚焦本機 Skill 偵測、持久匯入庫、分類、情境與可還原的移除。",
+  "description": "Windows V1.0.1 提供本機 Skill 偵測、紀錄、匯入、手動分類及可還原移除。",
   "modules": [
     {
       "id": "project",
@@ -50,7 +50,7 @@
       "id": "desktop",
       "name": "P0 · Tauri 桌面骨架",
       "group": "P0 · Tauri 桌面骨架",
-      "description": "以 Rust 啟動 Tauri 視窗並載入 Vite 前端，已驗證 Windows 建置、啟動及範例清單顯示。",
+      "description": "以 Rust 啟動 Tauri 視窗並載入 Vite 前端，已驗證 Windows 建置、啟動及讀取已保存的使用庫。",
       "files": [
         "src-tauri/Cargo.toml",
         "src-tauri/Cargo.lock",
@@ -378,9 +378,9 @@
         "src/features/skills/CompatibilityPanel.tsx"
       ],
       "fileNotes": {
-        "src/features/skills/SkillDashboard.tsx": "啟動時載入本機匯入庫，將偵測、匯入與情境收在可摺疊側欄。",
+        "src/features/skills/SkillDashboard.tsx": "啟動時載入本機使用庫，掃描及匯入由側欄觸發，匯入後直接顯示分類介面。",
         "src/features/skills/client.ts": "定義 React 和 Tauri 之間的型別及呼叫。",
-        "src/features/skills/NativeSkillControls.tsx": "選擇安裝目標，執行部署管理及備份還原。",
+        "src/features/skills/NativeSkillControls.tsx": "選擇來源平台，備份移除 Skill 或還原既有備份。",
         "e2e/desktop.mjs": "以隔離目錄驗證 Windows 桌面介面到 SQLite 與安裝檔案的完整流程。",
         "src/features/skills/NativeSyncControls.tsx": "預覽所選平台的同步結果及確認安裝。",
         "src/features/skills/NativeVersionControls.tsx": "顯示匯入庫版本、GitHub 更新預覽與回退操作。",
@@ -428,7 +428,7 @@
       "id": "editing",
       "name": "P1 · 檔案監控、編輯與分類",
       "group": "P1 · 檔案監控、編輯與分類",
-      "description": "監控本機變更，提供 SKILL.md 編輯、標籤、搜尋及收藏。",
+      "description": "V1.0.1 提供手動標籤和搜尋，檔案監控、SKILL.md 編輯及收藏保留在原有模組中。",
       "files": [
         "src-tauri/src/core/watcher.rs",
         "src-tauri/src/core/catalog.rs",
@@ -441,7 +441,7 @@
         "src-tauri/src/core/watcher.rs": "重掃使用者授權的範圍，辨識 Skill 清單與檔案內容的變更。",
         "src-tauri/src/core/catalog.rs": "驗證標籤設定，檢查匯入庫中的直接及間接依賴。",
         "src/features/skills/SkillEditor.tsx": "編輯匯入庫中的本機 SKILL.md，驗證內容並保存為套件版本。",
-        "src/features/skills/SkillFilters.tsx": "提供標籤、搜尋及收藏的篩選介面。",
+        "src/features/skills/SkillFilters.tsx": "透過可自訂的功能標籤整理和篩選本機使用庫。",
         "src-tauri/src/core/watcher/tests.rs": "驗證指定範圍內的新增、修改、移除與監控錯誤。",
         "src-tauri/src/core/catalog/tests.rs": "驗證分類持久性及依賴缺失、重名與循環。"
       },
@@ -473,7 +473,7 @@
       "id": "profiles",
       "name": "P1 · Skill 情境設定",
       "group": "P1 · Skill 情境設定",
-      "description": "保存 Skill 組合並依選定情境部署。",
+      "description": "原有模組可保存 Skill 組合並批次部署。V1.0.1 已移除情境設定入口。",
       "files": [
         "src-tauri/src/core/profiles.rs",
         "src/features/profiles/ProfileSwitcher.tsx",
@@ -1138,10 +1138,6 @@
       "to": "src-tauri/src/core/sync.rs"
     },
     {
-      "from": "src/features/skills/NativeSkillControls.tsx",
-      "to": "src/features/skills/NativeSyncControls.tsx"
-    },
-    {
       "from": "src/features/skills/NativeSyncControls.tsx",
       "to": "src/features/skills/client.ts"
     },
@@ -1190,10 +1186,6 @@
       "to": "src-tauri/src/core/versions.rs"
     },
     {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/skills/NativeVersionControls.tsx"
-    },
-    {
       "from": "src/features/skills/NativeVersionControls.tsx",
       "to": "src/features/skills/client.ts"
     },
@@ -1212,10 +1204,6 @@
     {
       "from": "src-tauri/src/commands/skills.rs",
       "to": "src-tauri/src/core/watcher.rs"
-    },
-    {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/skills/SkillEditor.tsx"
     },
     {
       "from": "src/features/skills/SkillEditor.tsx",
@@ -1278,10 +1266,6 @@
       "to": "src-tauri/src/core/profiles.rs"
     },
     {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/profiles/ProfileSwitcher.tsx"
-    },
-    {
       "from": "src/features/profiles/ProfileSwitcher.tsx",
       "to": "src/features/skills/client.ts"
     },
@@ -1304,10 +1288,6 @@
     {
       "from": "src-tauri/src/commands/skills.rs",
       "to": "src-tauri/src/security/static_scan.rs"
-    },
-    {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/skills/StaticScanPanel.tsx"
     },
     {
       "from": "src/features/skills/StaticScanPanel.tsx",
@@ -1426,10 +1406,6 @@
       "to": "src-tauri/src/compatibility/convert.rs"
     },
     {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/skills/CompatibilityPanel.tsx"
-    },
-    {
       "from": "src/features/skills/CompatibilityPanel.tsx",
       "to": "src/features/skills/client.ts"
     },
@@ -1492,10 +1468,6 @@
     {
       "from": "src/features/reports/SkillReport.tsx",
       "to": "src/features/skills/StaticScanPanel.tsx"
-    },
-    {
-      "from": "src/features/skills/SkillDashboard.tsx",
-      "to": "src/features/reports/SkillReport.tsx"
     },
     {
       "from": "src-tauri/src/storage/sqlite.rs",

@@ -1,6 +1,6 @@
 [package]
 name = "ai-skill-hub"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 
 [build-dependencies]
@@ -21,7 +21,7 @@ tauri = { version = "2", features = [] }
 tempfile = "3"
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
-zip = { version = "8", default-features = false }
+zip = { version = "9.0.5", default-features = false }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1", features = ["fs"] }

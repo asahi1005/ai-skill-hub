@@ -17,11 +17,7 @@ use crate::{
         catalog::{check_dependencies, classify, DependencyIssue},
         discovery::DiscoveryReport,
         import::{import_local_folder, save_github_package},
-        installation::install_skill,
-        lifecycle::{
-            create_skill_backup, list_skill_backups, restore_skill_backup, set_skill_enabled,
-            uninstall_skill,
-        },
+        lifecycle::{list_skill_backups, restore_skill_backup, uninstall_skill},
         parser::parse_skill,
         profiles::{apply_profile, preview_profile, save_profile, ProfilePreview, ProfileSkill},
         sync::{apply_sync, preview_sync, SyncPlan, SyncRow},
@@ -1054,11 +1050,7 @@ pub async fn hub_target(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ManageRequest {
-    Install,
-    Enable,
-    Disable,
     Uninstall,
-    Backup,
     Restore { backup: String },
 }
 
@@ -1073,20 +1065,8 @@ pub async fn hub_manage(
         let (_, location) = catalog_target(hub, skill_id, &target)?;
         let catalog = &hub.catalog;
         match request {
-            ManageRequest::Install => {
-                install_skill(catalog, skill_id, &location).map_err(error_text)?;
-            }
-            ManageRequest::Enable => {
-                set_skill_enabled(catalog, skill_id, &location, true).map_err(error_text)?
-            }
-            ManageRequest::Disable => {
-                set_skill_enabled(catalog, skill_id, &location, false).map_err(error_text)?
-            }
             ManageRequest::Uninstall => {
                 uninstall_skill(catalog, skill_id, &location).map_err(error_text)?;
-            }
-            ManageRequest::Backup => {
-                create_skill_backup(catalog, skill_id, &location).map_err(error_text)?;
             }
             ManageRequest::Restore { backup } => {
                 restore_skill_backup(catalog, skill_id, &location, &backup).map_err(error_text)?

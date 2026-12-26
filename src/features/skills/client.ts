@@ -3,6 +3,11 @@ import type { ImportableSkill } from './skillImports'
 
 export const isDesktop = isTauri
 
+export function displayPath(path: string): string {
+  const display = path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, '')
+  return /^(?:[A-Za-z]:[\\/]|\\\\)/.test(display) ? display.replaceAll('/', '\\') : display
+}
+
 export const platformNames = {
   codex: 'Codex',
   'claude-code': 'Claude Code',
@@ -62,7 +67,7 @@ export interface TargetView {
 }
 
 export type ManageRequest =
-  | { kind: 'install' | 'enable' | 'disable' | 'backup' | 'uninstall' }
+  | { kind: 'uninstall' }
   | { kind: 'restore'; backup: string }
 
 export type SyncRequest = Pick<TargetRequest, 'scope' | 'workspace'> & { platforms: Platform[] }

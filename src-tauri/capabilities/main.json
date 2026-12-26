@@ -1,6 +1,8 @@
 {
   "identifier": "skill-hub-main",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-hub-locations",
     "allow-hub-scan",
@@ -12,27 +14,6 @@
     "allow-hub-skill",
     "allow-hub-target",
     "allow-hub-manage",
-    "allow-hub-sync-preview",
-    "allow-hub-sync-apply",
-    "allow-hub-version-history",
-    "allow-hub-version-diff",
-    "allow-hub-version-rollback",
-    "allow-hub-update-check",
-    "allow-hub-update-apply",
-    "allow-hub-watch-start",
-    "allow-hub-watch-poll",
-    "allow-hub-watch-stop",
-    "allow-hub-editor-load",
-    "allow-hub-editor-save",
-    "allow-hub-classify",
-    "allow-hub-dependencies",
-    "allow-hub-profiles",
-    "allow-hub-profile-save",
-    "allow-hub-profile-preview",
-    "allow-hub-profile-apply",
-    "allow-hub-static-scan",
-    "allow-hub-compatibility-preview",
-    "allow-hub-compatibility-export",
-    "allow-hub-skill-report"
+    "allow-hub-classify"
   ]
 }

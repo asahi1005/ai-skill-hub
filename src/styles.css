@@ -85,10 +85,11 @@ button:disabled { cursor: wait; opacity: .65; }
 .workspace-extra { padding: 6px 0 0; }
 .workspace-extra > summary { padding: 5px; color: var(--ink-muted); }
 .workspace-extra .workspace-actions { padding: 6px 0 0; }
-.skill-sections { display: grid; gap: 8px; margin-block: 16px; }
 .skill-options > :not(summary) { margin-inline: 12px; }
 .skill-options > .deployment { margin-top: 0; padding-bottom: 12px; }
-.skill-options .archive-action { margin-bottom: 12px; }
+.archive-action { margin: 12px 0; }
+.skill-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.row-copy .skill-tags span { padding: 2px 8px; border-radius: 999px; background: var(--mint); color: var(--green); white-space: normal; }
 .page { min-width: 0; }
 .library-heading {
   display: flex;
