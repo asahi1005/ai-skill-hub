@@ -9,6 +9,7 @@ import { desktop, desktopError, isDesktop, platformNames, type DesktopSkill } fr
 import NativeSkillControls from './NativeSkillControls'
 import NativeVersionControls from './NativeVersionControls'
 import SkillEditor from './SkillEditor'
+import SkillFilters, { SkillOrganizationForm } from './SkillFilters'
 
 type Filter = 'all' | 'attention'
 type LibraryView = 'source' | 'examples' | 'imports'
@@ -19,6 +20,8 @@ export default function SkillDashboard() {
   const [view, setView] = useState<LibraryView>('source')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [tagFilter, setTagFilter] = useState('')
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [selectedPath, setSelectedPath] = useState<string>()
   const [loading, setLoading] = useState(false)
   const [notices, setNotices] = useState<string[]>([])
@@ -46,9 +49,14 @@ export default function SkillDashboard() {
 
   const issueCount = skills.filter(skill => skill.issues.length > 0).length
   const search = query.trim().toLocaleLowerCase()
+  const tagOptions = new Map(skills.flatMap(skill => (skill.organization?.tags ?? []).map(tag => [tag.toLowerCase(), tag] as const)))
+  const activeTag = tagOptions.has(tagFilter) ? tagFilter : ''
+  const showClassification = native && view === 'imports'
   const visible = skills.filter(skill =>
     (filter === 'all' || skill.issues.length > 0)
-      && [skill.name, skill.description, skill.path, ...(skill.platforms ?? [])]
+      && (!favoritesOnly || skill.organization?.favorite)
+      && (!activeTag || skill.organization?.tags.some(tag => tag.toLowerCase() === activeTag))
+      && [skill.name, skill.description, skill.path, ...(skill.platforms ?? []), ...(skill.organization?.tags ?? [])]
         .some(value => value.toLocaleLowerCase().includes(search)),
   )
   const skillKey = (skill: DesktopSkill) => skill.catalogId?.toString() ?? skill.importId ?? skill.path
@@ -99,7 +107,7 @@ export default function SkillDashboard() {
   function refreshCatalogItem(id: number) {
     void desktop.skill(id).then(next => {
       setDetail(next)
-      setSkills(items => items.map(skill => skill.catalogId === id ? next : skill))
+      setSkills(items => items.map(skill => skill.catalogId === id ? { ...next, organization: skill.organization } : skill))
     }, error => setDetailError({ id, text: desktopError(error, '無法重新讀取 Skill 詳情。') }))
   }
 
@@ -110,6 +118,8 @@ export default function SkillDashboard() {
     setSelectedPath(next[0] && skillKey(next[0]))
     setQuery('')
     setFilter('all')
+    setTagFilter('')
+    setFavoritesOnly(false)
     setNotices([])
     setMessage('')
     setDetail(undefined)
@@ -425,12 +435,13 @@ export default function SkillDashboard() {
                 </div>
                 <label className="search">
                   <span className="search-icon" aria-hidden="true" />
-                  <input type="search" aria-label="搜尋 Skill" placeholder="搜尋名稱、描述或路徑" value={query} onChange={event => setQuery(event.target.value)} />
+                  <input type="search" aria-label="搜尋 Skill" placeholder={showClassification ? '搜尋名稱、描述或標籤' : '搜尋名稱、描述或路徑'} value={query} onChange={event => setQuery(event.target.value)} />
                 </label>
                 <div className="filters" aria-label="篩選 Skill">
                   <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>全部 <span>{skills.length}</span></button>
                   <button aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>需檢查 <span>{issueCount}</span></button>
                 </div>
+                {showClassification && <SkillFilters tags={[...tagOptions.values()].sort((a, b) => a.localeCompare(b))} tag={activeTag} onTag={setTagFilter} favorite={favoritesOnly} onFavorite={setFavoritesOnly} />}
               </div>
 
               {visible.length ? (
@@ -443,6 +454,7 @@ export default function SkillDashboard() {
                           <strong>{skill.name}</strong>
                           <span>{skill.description || skill.path}</span>
                           {skill.platforms && <span className="platforms">{skill.platforms.join(' · ')}</span>}
+                          {!!skill.organization?.tags.length && <span>{skill.organization.tags.join(' · ')}</span>}
                         </span>
                         <span className="row-arrow" aria-hidden="true">›</span>
                       </button>
@@ -479,6 +491,11 @@ export default function SkillDashboard() {
                   {selected.commit && <p className="path">GitHub 提交　{selected.commit}</p>}
                   {selected.fileCount !== undefined && <p className="description">{selected.fileCount} 個套件檔案</p>}
                   {detailError && detailError.id === selectedId && <p className="issues" role="alert">{detailError.text}</p>}
+                  {selectedId !== undefined && summary?.organization && (
+                    <SkillOrganizationForm key={`organization-${selectedId}`} skillId={selectedId} data={summary.organization} onSaved={organization => {
+                      setSkills(items => items.map(skill => skill.catalogId === selectedId ? { ...skill, organization } : skill))
+                    }} />
+                  )}
                   {selectedId !== undefined && (
                     <NativeVersionControls
                       key={`versions-${selectedId}-${historyRevision}`}

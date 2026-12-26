@@ -17,6 +17,19 @@ export interface DesktopSkill extends ImportableSkill {
   previewId?: string
   commit?: string
   fileCount?: number
+  organization?: SkillOrganization
+}
+
+export interface SkillOrganization {
+  revision: number
+  favorite: boolean
+  tags: string[]
+  requirements: string[]
+}
+
+export interface DependencyIssue {
+  kind: 'missing' | 'ambiguous' | 'cycle'
+  path: string[]
 }
 
 export interface TargetRequest {
@@ -102,6 +115,8 @@ export const desktop = {
   },
   library: () => invoke<DesktopSkill[]>('hub_library'),
   skill: (skillId: number) => invoke<DesktopSkill>('hub_skill', { skillId }),
+  classify: async (skillId: number, organization: SkillOrganization) => (await invoke<{ organization: SkillOrganization }>('hub_classify', { skillId, request: { organization } })).organization,
+  dependencies: async (skillId: number) => (await invoke<{ issues: DependencyIssue[] }>('hub_dependencies', { skillId })).issues,
   target: (skillId: number, target: TargetRequest) => invoke<TargetView>('hub_target', { skillId, target }),
   manage: (skillId: number, target: TargetRequest, request: ManageRequest) => invoke<TargetView>('hub_manage', { skillId, target, request }),
   previewSync: (skillId: number, request: SyncRequest) => invoke<SyncPreview>('hub_sync_preview', { skillId, request }),

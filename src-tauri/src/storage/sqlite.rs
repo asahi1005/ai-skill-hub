@@ -11,21 +11,24 @@ use crate::domain::skill::{DeploymentState, InvalidManifest, SkillManifest, Skil
 
 use super::files::PackageEntry;
 
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 const PACKAGE_SCHEMA: &str = include_str!("../../migrations/0002_skill_packages.sql");
 const GITHUB_SCHEMA: &str = include_str!("../../migrations/0003_github_provenance.sql");
 const INSTALL_SCHEMA: &str = include_str!("../../migrations/0004_pending_installations.sql");
 const LIFECYCLE_SCHEMA: &str = include_str!("../../migrations/0005_skill_lifecycle.sql");
 const VERSION_SCHEMA: &str = include_str!("../../migrations/0006_package_versions.sql");
+const ORGANIZATION_SCHEMA: &str = include_str!("../../migrations/0007_skill_organization.sql");
 
 mod installations;
 mod lifecycle;
+mod organization;
 mod versions;
 pub(crate) use installations::same_deployed_entries;
 pub use installations::InstallationError;
 pub(crate) use lifecycle::LifecycleAction;
 pub use lifecycle::LifecycleError;
+pub(crate) use organization::{Organization, OrganizationError};
 pub(crate) use versions::{EditorSnapshot, UpdateBasis, VersionError, VersionHistory};
 
 #[derive(Debug, Error)]
@@ -76,6 +79,9 @@ impl SkillCatalog {
         }
         if version < 6 {
             migration.execute_batch(VERSION_SCHEMA)?;
+        }
+        if version < 7 {
+            migration.execute_batch(ORGANIZATION_SCHEMA)?;
             migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         migration.commit()?;

@@ -20,6 +20,8 @@
     "allow-hub-watch-poll",
     "allow-hub-watch-stop",
     "allow-hub-editor-load",
-    "allow-hub-editor-save"
+    "allow-hub-editor-save",
+    "allow-hub-classify",
+    "allow-hub-dependencies"
   ]
 }

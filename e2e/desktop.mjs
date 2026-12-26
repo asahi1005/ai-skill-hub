@@ -246,6 +246,24 @@ try {
   await until(() => app.run("document.querySelectorAll('.version-list li').length === 3"), 'the saved edit in version history')
   console.log('Desktop edits an imported local manifest and records the change as a new version.')
 
+  await app.run("document.querySelector('.classification-form input[type=checkbox]').click()")
+  await app.fill('.classification-form label:nth-child(2) input', 'Fixture tag')
+  await app.fill('.classification-form label:nth-child(3) input', 'missing-fixture')
+  await app.click('儲存分類')
+  await app.waitText('已儲存分類。')
+  await app.click('檢查依賴')
+  await app.waitText('缺少 Skill')
+  await app.waitText('desktop-fixture → missing-fixture')
+  await app.click('開啟匯入庫')
+  await until(() => app.run("document.querySelector('.classification-form input[type=checkbox]')?.checked"), 'the persisted favorite')
+  await app.run("document.querySelector('.catalog-filters input[type=checkbox]').click()")
+  await app.fill('input[aria-label="搜尋 Skill"]', 'Fixture tag')
+  await until(() => app.run("document.querySelectorAll('.skill-row').length === 1"), 'a Skill matched by its tag')
+  await app.fill('input[aria-label="搜尋 Skill"]', 'unknown tag')
+  await app.waitText('沒有符合目前條件的 Skill。')
+  await app.fill('input[aria-label="搜尋 Skill"]', '')
+  console.log('Desktop persists tags and favorites, searches tags, and reports missing dependencies.')
+
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {
     await app.click('從 GitHub 匯入')

@@ -164,6 +164,9 @@ button:disabled { cursor: wait; opacity: .65; }
 .filters button:hover { border-color: #75a995; }
 .filters button[aria-pressed="true"] { color: #184d3e; background: var(--mint); border-color: #c9e0d1; font-weight: 650; }
 .filters span { margin-inline-start: 4px; }
+.catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; font-size: .85rem; }
+.catalog-filters select { max-width: 12rem; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; color: inherit; }
+.classification-form { display: grid; gap: 10px; }
 
 .skill-list { list-style: none; margin: 0; padding: 8px; }
 .skill-row {

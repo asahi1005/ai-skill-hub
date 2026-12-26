@@ -162,7 +162,9 @@
         "src-tauri/migrations/0005_skill_lifecycle.sql",
         "src-tauri/src/storage/sqlite/lifecycle.rs",
         "src-tauri/migrations/0006_package_versions.sql",
-        "src-tauri/src/storage/sqlite/versions.rs"
+        "src-tauri/src/storage/sqlite/versions.rs",
+        "src-tauri/migrations/0007_skill_organization.sql",
+        "src-tauri/src/storage/sqlite/organization.rs"
       ],
       "fileNotes": {
         "src-tauri/src/storage/sqlite.rs": "開啟本機 SQLite 並管理設定及 Skill 索引。",
@@ -178,7 +180,9 @@
         "src-tauri/migrations/0005_skill_lifecycle.sql": "儲存部署識別碼、備份索引與等待完成的狀態轉移。",
         "src-tauri/src/storage/sqlite/lifecycle.rs": "協調安裝後的檔案移動與 SQLite 部署及備份紀錄。",
         "src-tauri/migrations/0006_package_versions.sql": "保存 Skill 完整套件版本、附件及目前選用版本。",
-        "src-tauri/src/storage/sqlite/versions.rs": "以交易保存套件歷史並切換選用版本。"
+        "src-tauri/src/storage/sqlite/versions.rs": "以交易保存套件歷史並切換選用版本。",
+        "src-tauri/migrations/0007_skill_organization.sql": "保存匯入 Skill 的標籤、收藏與依賴設定。",
+        "src-tauri/src/storage/sqlite/organization.rs": "以版本檢查保護 Skill 分類設定。"
       },
       "dependsOn": [
         "model"
@@ -419,14 +423,16 @@
         "src-tauri/src/core/catalog.rs",
         "src/features/skills/SkillEditor.tsx",
         "src/features/skills/SkillFilters.tsx",
-        "src-tauri/src/core/watcher/tests.rs"
+        "src-tauri/src/core/watcher/tests.rs",
+        "src-tauri/src/core/catalog/tests.rs"
       ],
       "fileNotes": {
         "src-tauri/src/core/watcher.rs": "重掃使用者授權的範圍，辨識 Skill 清單與檔案內容的變更。",
-        "src-tauri/src/core/catalog.rs": "管理 Skill 的分類、標籤、搜尋與收藏。",
+        "src-tauri/src/core/catalog.rs": "驗證標籤設定，檢查匯入庫中的直接及間接依賴。",
         "src/features/skills/SkillEditor.tsx": "編輯匯入庫中的本機 SKILL.md，驗證內容並保存為套件版本。",
         "src/features/skills/SkillFilters.tsx": "提供標籤、搜尋及收藏的篩選介面。",
-        "src-tauri/src/core/watcher/tests.rs": "驗證指定範圍內的新增、修改、移除與監控錯誤。"
+        "src-tauri/src/core/watcher/tests.rs": "驗證指定範圍內的新增、修改、移除與監控錯誤。",
+        "src-tauri/src/core/catalog/tests.rs": "驗證分類持久性及依賴缺失、重名與循環。"
       },
       "dependsOn": [
         "dashboard",
@@ -1202,6 +1208,38 @@
     },
     {
       "from": "src/features/skills/SkillEditor.tsx",
+      "to": "src/features/skills/client.ts"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/migrations/0007_skill_organization.sql"
+    },
+    {
+      "from": "src-tauri/src/storage/sqlite.rs",
+      "to": "src-tauri/src/storage/sqlite/organization.rs"
+    },
+    {
+      "from": "src-tauri/src/core/mod.rs",
+      "to": "src-tauri/src/core/catalog.rs"
+    },
+    {
+      "from": "src-tauri/src/core/catalog.rs",
+      "to": "src-tauri/src/storage/sqlite/organization.rs"
+    },
+    {
+      "from": "src-tauri/src/core/catalog/tests.rs",
+      "to": "src-tauri/src/core/catalog.rs"
+    },
+    {
+      "from": "src-tauri/src/commands/skills.rs",
+      "to": "src-tauri/src/core/catalog.rs"
+    },
+    {
+      "from": "src/features/skills/SkillDashboard.tsx",
+      "to": "src/features/skills/SkillFilters.tsx"
+    },
+    {
+      "from": "src/features/skills/SkillFilters.tsx",
       "to": "src/features/skills/client.ts"
     }
   ]

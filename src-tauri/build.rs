@@ -20,6 +20,8 @@ fn main() {
             "hub_watch_stop",
             "hub_editor_load",
             "hub_editor_save",
+            "hub_classify",
+            "hub_dependencies",
         ]),
     ))
     .expect("failed to build the desktop command permissions");

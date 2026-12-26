@@ -27,6 +27,8 @@ fn main() {
             hub_watch_stop,
             hub_editor_load,
             hub_editor_save,
+            hub_classify,
+            hub_dependencies,
         ])
         .setup(|app| {
             let environment = DesktopEnvironment::new(app.path().home_dir()?);

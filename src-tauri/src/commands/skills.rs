@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::{
     core::{
+        catalog::{check_dependencies, classify, DependencyIssue},
         discovery::DiscoveryReport,
         import::{import_local_folder, save_github_package},
         installation::install_skill,
@@ -29,7 +30,7 @@ use crate::{
     platform::{
         detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
     },
-    storage::{EditorSnapshot, SkillBackup, SkillCatalog, VersionHistory},
+    storage::{EditorSnapshot, Organization, SkillBackup, SkillCatalog, VersionHistory},
 };
 
 pub struct DesktopEnvironment {
@@ -361,6 +362,8 @@ pub struct SkillView {
     commit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    organization: Option<Organization>,
 }
 
 impl SkillView {
@@ -379,6 +382,7 @@ impl SkillView {
             preview_id: None,
             commit: None,
             file_count: None,
+            organization: None,
         }
     }
 }
@@ -607,6 +611,13 @@ pub async fn hub_import(
 #[tauri::command]
 pub async fn hub_library(hub: State<'_, Arc<DesktopHub>>) -> Result<Vec<SkillView>, String> {
     on_worker(hub.inner().clone(), |hub| {
+        let mut organization: BTreeMap<_, _> = hub
+            .catalog
+            .organized_skills()
+            .map_err(error_text)?
+            .into_iter()
+            .map(|(id, _, data)| (id, data))
+            .collect();
         Ok(hub
             .catalog
             .list_skills()
@@ -615,9 +626,48 @@ pub async fn hub_library(hub: State<'_, Arc<DesktopHub>>) -> Result<Vec<SkillVie
             .map(|(id, manifest)| {
                 let mut view = SkillView::new(manifest);
                 view.catalog_id = Some(id);
+                view.organization = Some(organization.remove(&id).unwrap_or_default());
                 view
             })
             .collect())
+    })
+    .await
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct OrganizationPayload {
+    organization: Organization,
+}
+
+#[tauri::command]
+pub async fn hub_classify(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    request: OrganizationPayload,
+) -> Result<OrganizationPayload, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let organization =
+            classify(&hub.catalog, skill_id, request.organization).map_err(error_text)?;
+        Ok(OrganizationPayload { organization })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct DependencyReport {
+    issues: Vec<DependencyIssue>,
+}
+
+#[tauri::command]
+pub async fn hub_dependencies(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+) -> Result<DependencyReport, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let issues = check_dependencies(&hub.catalog, skill_id)
+            .map_err(error_text)?
+            .ok_or("匯入庫中找不到此 Skill。")?;
+        Ok(DependencyReport { issues })
     })
     .await
 }

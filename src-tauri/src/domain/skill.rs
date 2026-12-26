@@ -37,14 +37,7 @@ pub enum InvalidManifest {
 
 impl SkillManifest {
     pub fn validate(&self) -> Result<(), InvalidManifest> {
-        if self.name.len() > 64
-            || !self.name.split('-').all(|segment| {
-                !segment.is_empty()
-                    && segment
-                        .bytes()
-                        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-            })
-        {
+        if !valid_skill_name(&self.name) {
             return Err(InvalidManifest::Name);
         }
         if !valid_text(&self.description, 1024) {
@@ -63,6 +56,16 @@ impl SkillManifest {
         }
         Ok(())
     }
+}
+
+pub(crate) fn valid_skill_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.split('-').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
 }
 
 fn valid_text(text: &str, limit: usize) -> bool {

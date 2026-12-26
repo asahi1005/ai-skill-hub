@@ -1,3 +1,4 @@
+pub(crate) mod catalog;
 pub mod discovery;
 pub mod import;
 pub mod installation;
