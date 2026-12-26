@@ -493,6 +493,7 @@ export default function SkillDashboard() {
                   {selected.description && <p className="description">{selected.description}</p>}
                   {selected.compatibility && <p className="description">相容性需求　{selected.compatibility}</p>}
                   {selected.commit && <p className="path">GitHub 提交　{selected.commit}</p>}
+                  {native && selected.commit && selected.previewId && <p className="notice">已核對下載檔案與來源提交的內容。</p>}
                   {selected.fileCount !== undefined && <p className="description">{selected.fileCount} 個套件檔案</p>}
                   {detailError && detailError.id === selectedId && <p className="issues" role="alert">{detailError.text}</p>}
                   {selectedId !== undefined && summary?.organization && (

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { desktop, desktopError } from './client'
-import type { UpdateCheck, VersionHistory } from './client'
+import type { SecurityDiff, UpdateCheck, VersionHistory } from './client'
+import SecurityDiffPanel from './SecurityDiffPanel'
 
 interface Props {
   skillId: number
@@ -11,6 +12,7 @@ interface Props {
 export default function NativeVersionControls({ skillId, canCheckUpdate, onChanged }: Props) {
   const [history, setHistory] = useState<VersionHistory>()
   const [update, setUpdate] = useState<UpdateCheck>()
+  const [comparison, setComparison] = useState<{ base: number; target: number; diff: SecurityDiff }>()
   const [pending, setPending] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -30,9 +32,17 @@ export default function NativeVersionControls({ skillId, canCheckUpdate, onChang
     void perform(async () => { setUpdate(await desktop.checkUpdate(skillId)) }, '無法檢查 GitHub 更新。')
   }
 
+  function compare(base: number, target: number) {
+    setComparison(undefined)
+    void perform(async () => {
+      setComparison({ base, target, diff: await desktop.versionDiff(skillId, base, target) })
+    }, '無法比較匯入庫版本。')
+  }
+
   function changeVersion(change: () => Promise<VersionHistory>, message: string) {
     void perform(async () => {
       setHistory(await change())
+      setComparison(undefined)
       setUpdate(undefined)
       setNotice(message)
       onChanged()
@@ -45,6 +55,7 @@ export default function NativeVersionControls({ skillId, canCheckUpdate, onChang
       <div className="deployment-actions">
         <button type="button" className="button outline" disabled={busy} onClick={() => void perform(async () => {
           setHistory(await desktop.history(skillId))
+          setComparison(undefined)
         }, '無法讀取版本歷史。')}>查看版本歷史</button>
         {canCheckUpdate && <button type="button" className="button outline" disabled={busy} onClick={check}>檢查 GitHub 更新</button>}
       </div>
@@ -57,7 +68,8 @@ export default function NativeVersionControls({ skillId, canCheckUpdate, onChang
           <h5>GitHub 更新預覽</h5>
           {update.currentCommit && <p className="path">目前提交　{update.currentCommit}</p>}
           <p className="path">來源提交　{update.commit}</p>
-          <p>{update.fileCount} 個套件檔案</p>
+          <p>已核對來源提交中的 {update.fileCount} 個套件檔案。</p>
+          <SecurityDiffPanel title="GitHub 更新安全差異" diff={update.diff} />
           <pre tabIndex={0}><code>{update.source}</code></pre>
           <button type="button" className="button primary import-action" disabled={busy} onClick={() => changeVersion(
             () => desktop.applyUpdate(update.previewId), '已套用 GitHub 更新到匯入庫。',
@@ -76,12 +88,22 @@ export default function NativeVersionControls({ skillId, canCheckUpdate, onChang
                 {version.commit && <span className="path" title={version.commit}>{version.commit.slice(0, 12)}</span>}
               </div>
               {version.id !== history.activeId && (
-                <button type="button" className="button outline" disabled={busy} onClick={() => { setPending(version.id); confirm.current?.showModal() }}>回退此版本</button>
+                <div className="deployment-actions">
+                  {history.activeId !== null && (
+                    <button type="button" className="button outline" disabled={busy} onClick={() => {
+                      if (history.activeId !== null) compare(history.activeId, version.id)
+                    }}>比較此版本</button>
+                  )}
+                  <button type="button" className="button outline" disabled={busy} onClick={() => { setPending(version.id); confirm.current?.showModal() }}>回退此版本</button>
+                </div>
               )}
             </li>
           ))}
         </ul>
       ) : <p>尚無已儲存套件版本。</p>)}
+      {comparison && (
+        <SecurityDiffPanel title={`安全差異 · 版本 ${comparison.base} → ${comparison.target}`} diff={comparison.diff} />
+      )}
       <dialog ref={confirm} className="panel permission-dialog" aria-labelledby="rollback-title">
         <h2 id="rollback-title">回退匯入庫版本？</h2>
         <p>選用版本 {pending}，並保留其他已儲存版本。</p>

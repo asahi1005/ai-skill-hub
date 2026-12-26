@@ -319,12 +319,23 @@ try {
   assert.equal(await app.run(`document.querySelector('.static-findings').innerText.includes(${JSON.stringify(syntheticValue)})`), false)
   console.log('Desktop locates injection indicators and declared or inferred permissions without revealing fixture values.')
 
+  await app.click('查看版本歷史')
+  await app.click('比較此版本', '.version-list')
+  await app.waitText('安全差異 · 版本')
+  await app.waitText('移除線索 · 可能要求覆寫既有指示')
+  await app.waitText('移除線索 · 腳本線索 · 存取網路')
+  assert.equal(await app.run(`document.querySelector('.version-diff').innerText.includes(${JSON.stringify(syntheticValue)})`), false)
+  await app.waitText('Local scan fixture')
+  await app.waitText('4 個套件檔案')
+  console.log('The desktop compares a historical version to the active version without changing the active package.')
+
   const github = process.env.SKILL_HUB_TEST_GITHUB_URL
   if (github) {
     await app.click('從 GitHub 匯入')
     await app.fill('dialog[open] input', github)
     await app.click('預覽套件', 'dialog[open]')
     await app.waitText('GitHub 提交', 125_000)
+    await app.waitText('已核對下載檔案與來源提交的內容。')
     await app.click('加入匯入庫')
     await app.waitText('存入匯入庫。')
     await app.click('開啟匯入庫')

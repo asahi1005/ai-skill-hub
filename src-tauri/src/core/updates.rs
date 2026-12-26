@@ -4,6 +4,7 @@ use super::import::{parse_package, ImportError};
 use crate::{
     domain::skill::{SkillManifest, SkillSource},
     integrations::github::{fetch_public_skill, GitHubError, GitHubPackage},
+    security::security_diff::{compare_entries, SecurityDiff},
     storage::{SkillCatalog, UpdateBasis, VersionError},
 };
 
@@ -31,7 +32,7 @@ pub(crate) struct CheckedUpdate {
 
 pub(crate) enum CheckOutcome {
     Current(String),
-    Available(Box<CheckedUpdate>),
+    Available(Box<CheckedUpdate>, SecurityDiff),
 }
 
 pub(crate) fn check_update(catalog: &SkillCatalog, id: i64) -> Result<CheckOutcome, UpdateError> {
@@ -51,7 +52,12 @@ pub(super) fn check_using(
     if package.source_url != *url {
         return Err(UpdateError::SourceChanged);
     }
-    if basis.commit.as_deref() == Some(package.commit.as_str()) {
+    let previous = basis
+        .active
+        .map(|version| catalog.version_entries(id, version))
+        .transpose()?
+        .unwrap_or_default();
+    if basis.commit.as_deref() == Some(package.commit.as_str()) && previous == package.entries {
         return Ok(CheckOutcome::Current(package.commit));
     }
     let (manifest, text) = parse_package(
@@ -63,13 +69,17 @@ pub(super) fn check_using(
         return Err(UpdateError::SourceChanged);
     }
     let source_text = text.to_owned();
-    Ok(CheckOutcome::Available(Box::new(CheckedUpdate {
-        skill_id: id,
-        basis,
-        manifest,
-        package,
-        source_text,
-    })))
+    let diff = compare_entries(&previous, &package.entries);
+    Ok(CheckOutcome::Available(
+        Box::new(CheckedUpdate {
+            skill_id: id,
+            basis,
+            manifest,
+            package,
+            source_text,
+        }),
+        diff,
+    ))
 }
 
 pub(crate) fn apply_update(

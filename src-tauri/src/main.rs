@@ -19,6 +19,7 @@ fn main() {
             hub_sync_preview,
             hub_sync_apply,
             hub_version_history,
+            hub_version_diff,
             hub_version_rollback,
             hub_update_check,
             hub_update_apply,

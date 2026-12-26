@@ -11,6 +11,7 @@ use thiserror::Error;
 
 use crate::{
     domain::skill::MAX_MANIFEST_BYTES,
+    security::provenance::matches_blob,
     storage::{
         files::{portable_name, MAX_DEPTH, MAX_ENTRIES, MAX_PACKAGE_BYTES},
         PackageEntry,
@@ -32,6 +33,8 @@ pub enum GitHubError {
     InvalidResponse,
     #[error("the selected tree does not contain a SKILL.md file")]
     MissingManifest,
+    #[error("檔案與 GitHub 來源提交的內容不符：{0}")]
+    IntegrityMismatch(String),
     #[error("unsupported GitHub attachment or path: {0}")]
     InvalidAttachment(String),
     #[error("the GitHub response or Skill package exceeds its size limit")]
@@ -285,7 +288,7 @@ fn collect_entries(
             return Err(GitHubError::TooLarge);
         }
 
-        let file = match (node.kind.as_str(), node.mode.as_str(), node.size) {
+        let blob = match (node.kind.as_str(), node.mode.as_str(), node.size) {
             ("tree", "040000", _) => None,
             ("blob", "100644" | "100755", Some(size)) => {
                 total = total.checked_add(size).ok_or(GitHubError::TooLarge)?;
@@ -294,11 +297,15 @@ fn collect_entries(
                 {
                     return Err(GitHubError::TooLarge);
                 }
-                Some((size, node.mode == "100755"))
+                let object = object_id(node.sha)?;
+                if object.len() != commit.len() {
+                    return Err(GitHubError::InvalidResponse);
+                }
+                Some((size, node.mode == "100755", object))
             }
             _ => return Err(GitHubError::InvalidAttachment(node.path)),
         };
-        planned.insert(node.path, file);
+        planned.insert(node.path, blob);
     }
     if !matches!(planned.get("SKILL.md"), Some(Some(_))) {
         return Err(GitHubError::MissingManifest);
@@ -312,8 +319,8 @@ fn collect_entries(
     }
     planned
         .into_iter()
-        .map(|(path, file)| {
-            let (contents, executable) = if let Some((size, executable)) = file {
+        .map(|(path, blob)| {
+            let (contents, executable) = if let Some((size, executable, object)) = blob {
                 let url = endpoint(
                     RAW,
                     [&*source.owner, &*source.repo, commit]
@@ -324,6 +331,9 @@ fn collect_entries(
                 let bytes = get(url, size)?;
                 if bytes.len() != size {
                     return Err(GitHubError::InvalidResponse);
+                }
+                if !matches_blob(&object, &bytes) {
+                    return Err(GitHubError::IntegrityMismatch(path));
                 }
                 (Some(bytes), executable)
             } else {

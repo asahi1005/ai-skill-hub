@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { desktop, desktopError, type StaticScanReport, type StaticScanRule } from './client'
 
-const ruleLabels: Record<StaticScanRule, string> = {
+export const ruleLabels: Record<StaticScanRule, string> = {
   'program-file': '程式或安裝檔附件',
   'script-file': '腳本或可執行附件',
   'process-launch': '可能啟動其他程序',

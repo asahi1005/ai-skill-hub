@@ -127,6 +127,39 @@ impl SkillCatalog {
         })
     }
 
+    pub(crate) fn version_entries(
+        &self,
+        id: i64,
+        version: i64,
+    ) -> Result<Vec<PackageEntry>, VersionError> {
+        let mut connection = self.lock()?;
+        let tx = connection.transaction()?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM skill_package_versions WHERE skill_id = ?1 AND id = ?2)",
+            params![id, version],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err(VersionError::MissingVersion);
+        }
+        let entries = {
+            let mut query = tx.prepare(
+                "SELECT relative_path, contents, executable FROM skill_version_entries
+                 WHERE version_id = ?1 ORDER BY relative_path",
+            )?;
+            let rows = query.query_map([version], |row| {
+                Ok(PackageEntry {
+                    relative_path: row.get(0)?,
+                    contents: row.get(1)?,
+                    executable: row.get(2)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        tx.commit()?;
+        Ok(entries)
+    }
+
     pub(crate) fn update_basis(&self, id: i64) -> Result<UpdateBasis, VersionError> {
         let mut connection = self.lock()?;
         let tx = connection.transaction()?;

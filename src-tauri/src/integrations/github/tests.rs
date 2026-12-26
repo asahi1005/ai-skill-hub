@@ -62,7 +62,7 @@ fn imports_a_selected_folder_and_records_the_pinned_commit_and_attachments() {
             .unwrap();
     let items = json!([
         {"path": "helpers", "mode": "040000", "type": "tree", "sha": FOLDER},
-        {"path": "helpers/café.bin", "mode": "100755", "type": "blob", "sha": FOLDER, "size": 3},
+        {"path": "helpers/café.bin", "mode": "100755", "type": "blob", "sha": "046f393ee9d8a6a0754b8ddadce727b4ce35f272", "size": 3},
         manifest_node(),
     ]);
     let package = download(&source, |url, limit| {
@@ -172,12 +172,36 @@ fn invalid_package_entries_stop_before_fetching_any_attachments() {
     ));
 }
 
+#[test]
+fn rejects_same_size_content_changes_and_bad_object_metadata() {
+    let source = GitHubSource::parse("https://github.com/owner/repo/tree/main").unwrap();
+    let mut manifest = DOCUMENT.to_vec();
+    manifest[4] = b'N';
+    let nodes = serde_json::from_value(json!([manifest_node()])).unwrap();
+    assert!(matches!(
+        collect_entries(&source, COMMIT, nodes, &mut |_, _| Ok(manifest.clone())),
+        Err(GitHubError::IntegrityMismatch(path)) if path == "SKILL.md"
+    ));
+
+    for invalid_id in ["invalid".to_owned(), "a".repeat(64)] {
+        let mut node = manifest_node();
+        node["sha"] = json!(invalid_id);
+        let nodes = serde_json::from_value(json!([node])).unwrap();
+        assert!(matches!(
+            collect_entries(&source, COMMIT, nodes, &mut |url, _| panic!(
+                "Unexpected {url}"
+            )),
+            Err(GitHubError::InvalidResponse)
+        ));
+    }
+}
+
 fn commit_response() -> Vec<u8> {
     json_bytes(json!({"sha": COMMIT, "commit": {"tree": {"sha": ROOT}}}))
 }
 
 fn manifest_node() -> Value {
-    json!({"path": "SKILL.md", "mode": "100644", "type": "blob", "sha": FOLDER, "size": DOCUMENT.len()})
+    json!({"path": "SKILL.md", "mode": "100644", "type": "blob", "sha": "b9ade0d47d0bf3bca315c02a68e987bf01617540", "size": DOCUMENT.len()})
 }
 
 fn json_bytes(value: Value) -> Vec<u8> {

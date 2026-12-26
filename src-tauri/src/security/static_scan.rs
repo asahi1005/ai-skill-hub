@@ -19,7 +19,7 @@ pub(crate) enum ScanError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum Rule {
+pub(crate) enum Rule {
     ProgramFile,
     ScriptFile,
     ProcessLaunch,
@@ -41,8 +41,8 @@ enum Rule {
 }
 
 #[derive(Debug, Serialize)]
-struct Finding {
-    rule: Rule,
+pub(crate) struct Finding {
+    pub(crate) rule: Rule,
     path: String,
     line: Option<usize>,
 }
@@ -53,7 +53,7 @@ pub(crate) struct StaticReport {
     version: Option<i64>,
     files: usize,
     text_scanned: usize,
-    findings: Vec<Finding>,
+    pub(crate) findings: Vec<Finding>,
     truncated: bool,
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn scan_saved_skill(catalog: &SkillCatalog, id: i64) -> Result<Static
     Ok(scan_entries(&entries, version))
 }
 
-fn scan_entries(entries: &[PackageEntry], version: Option<i64>) -> StaticReport {
+pub(crate) fn scan_entries(entries: &[PackageEntry], version: Option<i64>) -> StaticReport {
     let mut report = StaticReport {
         version,
         ..Default::default()

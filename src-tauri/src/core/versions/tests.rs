@@ -121,15 +121,26 @@ fn github_check_is_read_only_and_applies_exact_preview_with_conflict_protection(
     })
     .unwrap();
     assert!(matches!(unchanged, CheckOutcome::Current(commit) if commit == "a".repeat(40)));
-    let CheckOutcome::Available(stale) = check_using(&catalog, id, |_| Ok(github('b', 2))).unwrap()
+    let CheckOutcome::Available(_, mismatch) =
+        check_using(&catalog, id, |_| Ok(github('a', 9))).unwrap()
+    else {
+        panic!("the same commit should not hide a content difference")
+    };
+    assert_eq!(serde_json::to_value(mismatch).unwrap()["fileCount"], 1);
+    let CheckOutcome::Available(stale, _) =
+        check_using(&catalog, id, |_| Ok(github('b', 2))).unwrap()
     else {
         panic!("missing update")
     };
-    let CheckOutcome::Available(reviewed) =
+    let CheckOutcome::Available(reviewed, diff) =
         check_using(&catalog, id, |_| Ok(github('c', 3))).unwrap()
     else {
         panic!("missing update")
     };
+    let diff = serde_json::to_value(diff).unwrap();
+    assert_eq!(diff["files"][0]["path"], "data.bin");
+    assert_eq!(diff["files"][0]["change"], "modified");
+    assert_eq!(diff["findingCount"], 0);
     assert_eq!(imported_bytes(&catalog, id), [1, 0, 255]);
     assert_eq!(
         history(&catalog, id)["versions"].as_array().unwrap().len(),
@@ -173,13 +184,13 @@ fn rollback_rejects_other_skills_versions_and_an_outdated_selection() {
         &write_local(&temp.path().join("other"), "Other entry", &[2]),
     )
     .unwrap();
+    let other_version = active(&catalog, other);
     assert!(matches!(
-        rollback(
-            &catalog,
-            first_id,
-            Some(first_version),
-            active(&catalog, other)
-        ),
+        catalog.version_entries(first_id, other_version),
+        Err(VersionError::MissingVersion)
+    ));
+    assert!(matches!(
+        rollback(&catalog, first_id, Some(first_version), other_version),
         Err(VersionError::MissingVersion)
     ));
     write_local(&temp.path().join("first"), "Reimported", &[3]);

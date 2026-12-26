@@ -31,7 +31,10 @@ use crate::{
     platform::{
         detect_on_path, skill_roots, InstallationTarget, Platform, Scope, SkillOwner, SkillRoot,
     },
-    security::static_scan::{scan_saved_skill, StaticReport},
+    security::{
+        security_diff::{compare_entries, SecurityDiff},
+        static_scan::{scan_saved_skill, StaticReport},
+    },
     storage::{
         EditorSnapshot, Organization, Profile, ProfileSelection, SkillBackup, SkillCatalog,
         VersionHistory,
@@ -239,6 +242,34 @@ pub async fn hub_version_history(
     .await
 }
 
+#[derive(Serialize)]
+pub struct VersionDiffView {
+    diff: SecurityDiff,
+}
+
+#[tauri::command]
+pub async fn hub_version_diff(
+    hub: State<'_, Arc<DesktopHub>>,
+    skill_id: i64,
+    base_version: i64,
+    target_version: i64,
+) -> Result<VersionDiffView, String> {
+    on_worker(hub.inner().clone(), move |hub| {
+        let base = hub
+            .catalog
+            .version_entries(skill_id, base_version)
+            .map_err(error_text)?;
+        let target = hub
+            .catalog
+            .version_entries(skill_id, target_version)
+            .map_err(error_text)?;
+        Ok(VersionDiffView {
+            diff: compare_entries(&base, &target),
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn hub_version_rollback(
     hub: State<'_, Arc<DesktopHub>>,
@@ -269,6 +300,7 @@ pub enum UpdateCheck {
         commit: String,
         source: String,
         file_count: usize,
+        diff: SecurityDiff,
     },
 }
 
@@ -285,13 +317,14 @@ pub async fn hub_update_check(
                 *slot = None;
                 Ok(UpdateCheck::Current { commit })
             }
-            CheckOutcome::Available(update) => {
+            CheckOutcome::Available(update, diff) => {
                 let id = Uuid::new_v4();
                 let response = UpdateCheck::Available {
                     preview_id: id.to_string(),
                     current_commit: update.basis.commit.clone(),
                     commit: update.package.commit.clone(),
                     source: update.source_text.clone(),
+                    diff,
                     file_count: update
                         .package
                         .entries

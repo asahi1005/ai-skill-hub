@@ -104,9 +104,16 @@ export interface VersionHistory {
   versions: { id: number; commit: string | null; createdAt: number; fileCount: number }[]
 }
 
+export interface SecurityDiff {
+  files: { path: string; change: 'added' | 'removed' | 'modified'; executableChanged: boolean }[]
+  fileCount: number
+  findings: { change: 'added' | 'removed'; finding: StaticScanReport['findings'][number] }[]
+  findingCount: number
+}
+
 export type UpdateCheck =
   | { status: 'current'; commit: string }
-  | { status: 'available'; previewId: string; currentCommit: string | null; commit: string; source: string; fileCount: number }
+  | { status: 'available'; previewId: string; currentCommit: string | null; commit: string; source: string; fileCount: number; diff: SecurityDiff }
 
 interface ScanResult {
   skills: DesktopSkill[]
@@ -166,6 +173,8 @@ export const desktop = {
   history: async (skillId: number) => (await invoke<{ history: VersionHistory }>('hub_version_history', { skillId })).history,
   rollback: async (skillId: number, active: number | null, versionId: number) =>
     (await invoke<{ history: VersionHistory }>('hub_version_rollback', { skillId, active, versionId })).history,
+  versionDiff: async (skillId: number, baseVersion: number, targetVersion: number) =>
+    (await invoke<{ diff: SecurityDiff }>('hub_version_diff', { skillId, baseVersion, targetVersion })).diff,
   checkUpdate: (skillId: number) => invoke<UpdateCheck>('hub_update_check', { skillId }),
   applyUpdate: async (previewId: string) => (await invoke<{ history: VersionHistory }>('hub_update_apply', { previewId })).history,
 }
